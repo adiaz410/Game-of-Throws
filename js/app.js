@@ -2344,7 +2344,7 @@ if (!details.isLocked) {
                     </div>
                 </div>
                 <h3 style="font-family:'Cinzel',serif; color:var(--border-gold); margin: 2rem 0 1rem 0;">Season Standings</h3>
-                <div class="table-container">
+                <div class="table-container table-compact">
                     <table>
                         <thead>
                             <tr><th>Rank</th><th>House / Owner</th><th>Team Name</th><th>W</th><th>L</th><th>Points</th><th>Against</th><th>Diff.</th></tr>
@@ -2485,7 +2485,7 @@ function renderCurrentSeasonDisplay() {
     document.getElementById('current-season-display').innerHTML = `
         ${bracketDisplayHtml}
         <h3 style="font-family:'Cinzel',serif; color:var(--border-gold); margin: 2rem 0 1rem 0;">Season Standings</h3>
-        <div class="table-container">
+        <div class="table-container table-compact">
             <table>
                 <thead>
                     <tr><th>Rank</th><th>House / Owner</th><th>Team Name</th><th>W</th><th>L</th><th>Points</th><th>Against</th><th>Diff.</th></tr>
@@ -2618,13 +2618,13 @@ function renderTeamProfile() {
     }
 
     container.innerHTML = `
-        <div style="background:var(--bg-panel); border:1px solid var(--border-gold); padding:2rem; margin-bottom:2rem; box-shadow:0 8px 16px rgba(0,0,0,0.5);">
-            <div style="display:flex; align-items:center; gap:1.5rem; margin-bottom:1.5rem; flex-wrap:wrap;">
-                <h3 style="font-family:'Cinzel',serif; color:var(--border-gold); font-size:1.8rem; margin:0;">${formatNameWithBanner(selectedTeam)}</h3>
+        <div class="house-profile">
+            <div class="house-profile-head">
+                <h3 class="house-profile-name">${formatNameWithBanner(selectedTeam)}</h3>
             </div>
 
-            <h4 style="font-family:'Cinzel',serif; color:var(--border-gold); margin-bottom:1rem; border-bottom:1px solid var(--line); padding-bottom:0.4rem;">House Statistics Overview</h4>
-            <div class="table-container" style="margin-bottom:2rem;">
+            <h4 class="profile-section-title">House Statistics Overview</h4>
+            <div class="table-container table-compact" style="margin-bottom:1.25rem;">
                 <table>
                     <thead>
                         <tr>
@@ -2655,13 +2655,13 @@ function renderTeamProfile() {
                 </table>
             </div>
 
-            <h4 style="font-family:'Cinzel',serif; color:var(--border-gold); margin-bottom:1rem; border-bottom:1px solid var(--line); padding-bottom:0.4rem;">Trophy Case</h4>
-            <div class="medal-trophy-grid" style="margin-bottom:2rem;">
+            <h4 class="profile-section-title">Trophy Case</h4>
+            <div class="medal-trophy-grid" style="margin-bottom:1.25rem;">
                 ${trophiesHtml}
             </div>
 
-            <h4 style="font-family:'Cinzel',serif; color:var(--border-gold); margin-bottom:1rem; border-bottom:1px solid var(--line); padding-bottom:0.4rem;">Timeline of Season Finishes</h4>
-            <div class="table-container" style="margin-bottom:0;">
+            <h4 class="profile-section-title">Timeline of Season Finishes</h4>
+            <div class="table-container table-compact" style="margin-bottom:0;">
                 <table>
                     <thead>
                         <tr>
