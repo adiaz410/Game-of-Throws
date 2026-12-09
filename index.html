@@ -205,6 +205,7 @@
                     <option value="">All Houses</option>
                 </select>
                 <button class="action-btn" id="btn-rivalry-filter" onclick="toggleRivalryFilter()">⚔️ Rivalries</button>
+                <button class="action-btn" id="btn-h2h-show-all" onclick="toggleShowAllHouses('h2h')" title="Include houses that aren't active">👥 Show All Houses</button>
             </div>
 
             <div class="matchups-grid" id="h2h-grid"></div>
@@ -296,6 +297,7 @@
         <section id="rankings" class="page">
             <div class="page-header">
                 <h2>Prestige Rankings</h2>
+                <button class="action-btn" id="btn-rankings-show-all" onclick="toggleShowAllHouses('rankings')" title="Include houses that aren't active">👥 Show All Houses</button>
             </div>
             <div class="points-rule-box">
                 📜 House Prestige: 1st: 5 pts | 2nd: 2 pts | 3rd: 1.5 pts | Playoff app: 0.5 pts | Best Reg Season Record: 1 pt | Most Reg Season points: 1 pt | and for Last: -1 pt

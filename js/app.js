@@ -481,7 +481,7 @@ function renderH2H() {
     if (filterSelect) {
 const currentVal = filterSelect.value;
 let houses = new Set();
-availableTeams.forEach(t => houses.add(t.trim()));
+availableTeams.filter(t => h2hShowAllHouses || isActiveHouse(t)).forEach(t => houses.add(t.trim()));
 let sortedHouses = Array.from(houses).sort();
 filterSelect.innerHTML = '<option value="">All Houses</option>' + sortedHouses.map(h => `
     <option value="${h}" ${currentVal === h ? 'selected' : ''}>${h}</option>
@@ -510,6 +510,7 @@ for (let i = 0; i < allTeams.length; i++) {
         let pairKey = [t1.toLowerCase(), t2.toLowerCase()].sort().join('|');
         if (pairKeysProcessed.has(pairKey)) continue;
         pairKeysProcessed.add(pairKey);
+        if (!h2hShowAllHouses && (!isActiveHouse(t1) || !isActiveHouse(t2))) continue;
 
         // Safely pull stats from each team's perspective
         let stats1 = (h2hMap[t1] && h2hMap[t1][t2]) ? h2hMap[t1][t2] : { regW: 0, regL: 0, playW: 0, playL: 0, bowlName: "" };
@@ -590,10 +591,7 @@ grid.style.display = 'none';
 matrixContainer.style.display = 'block';
 filterContainer.style.display = 'none';
 
-let activeTeams = availableTeams.filter(t => {
-    let st = realmData.standings.find(s => s.team.trim().toLowerCase() === t.trim().toLowerCase());
-    return !st || st.status !== 'exiled to Essos';
-});
+let activeTeams = availableTeams.filter(t => h2hShowAllHouses || isActiveHouse(t));
 
 let headerCols = activeTeams.map(t => `<th>${formatNameWithBanner(t)}</th>`).join('');
 let matrixRows = activeTeams.map(rowTeam => {
@@ -756,6 +754,31 @@ function sortDataNewestToOldest() {
 
 function getAvailableTeams() {
     return realmData.standings ? realmData.standings.map(s => s.team) : [];
+}
+
+// True if the house is on the Houses list with status "active" (a blank status counts as active).
+function isActiveHouse(name) {
+    if (!name || !realmData.standings) return false;
+    const key = String(name).trim().toLowerCase();
+    const row = realmData.standings.find(s => s.team && s.team.trim().toLowerCase() === key);
+    return !!row && (row.status || 'active') === 'active';
+}
+
+// H2H and Prestige Rankings show active houses only, unless "Show All Houses" is switched on.
+let h2hShowAllHouses = false;
+let rankingsShowAllHouses = false;
+
+function toggleShowAllHouses(page) {
+    if (page === 'h2h') {
+        h2hShowAllHouses = !h2hShowAllHouses;
+        renderH2H();
+    } else if (page === 'rankings') {
+        rankingsShowAllHouses = !rankingsShowAllHouses;
+        renderRankings();
+    }
+    const on = page === 'h2h' ? h2hShowAllHouses : rankingsShowAllHouses;
+    const btn = document.getElementById(`btn-${page}-show-all`);
+    if (btn) btn.classList.toggle('active', on);
 }
 
 function toggleCardExpansion(btn) {
@@ -1380,7 +1403,7 @@ function sortStandingsTable(tableType, column) {
     renderStandingsTables();
 }
 
-function calculateRankings() {
+function calculateRankings(activeOnly = false) {
     let stats = {};
     if (realmData.standings) {
         realmData.standings.forEach(row => {
@@ -1446,7 +1469,7 @@ function calculateRankings() {
         });
     }
 
-    let arr = Object.keys(stats).map(team => {
+    let arr = Object.keys(stats).filter(team => !activeOnly || isActiveHouse(team)).map(team => {
         let data = stats[team];
         let pts = (data.firsts * 5) + (data.seconds * 2) + (data.thirds * 1.5) + (data.playoffApps * 0.5) + (data.bestRecordReg * 1) + (data.mostPtsReg * 1) + (data.lasts * -1);
         return { team: formatNameWithBanner(team), firsts: data.firsts, seconds: data.seconds, thirds: data.thirds, lasts: data.lasts, pts };
@@ -2837,15 +2860,9 @@ function renderStandingsTables() {
     `).join('');
 }
 
-function renderData() {
-    sortDataNewestToOldest();
-
-    if (realmData.sleeperLeagueId) {
-        updateCurrentSeasonFromSleeper();
-    }
-
-    const allRankings = calculateRankings();
-    document.getElementById('rankings-body').innerHTML = allRankings.map((row) => `
+function renderRankings() {
+    const rankings = calculateRankings(!rankingsShowAllHouses);
+    document.getElementById('rankings-body').innerHTML = rankings.map((row) => `
         <tr>
             <td><strong>${row.displayRank}</strong></td>
             <td><strong>${row.team}</strong></td>
@@ -2856,6 +2873,16 @@ function renderData() {
             <td><strong style="color: var(--border-gold);">${row.pts} PTS</strong></td>
         </tr>
     `).join('');
+}
+
+function renderData() {
+    sortDataNewestToOldest();
+
+    if (realmData.sleeperLeagueId) {
+        updateCurrentSeasonFromSleeper();
+    }
+
+    renderRankings();
 
     renderAccolades();
 
@@ -2869,6 +2896,10 @@ function renderData() {
 
     let teamStats = calculateTeamStats();
     teamStats.sort((a, b) => {
+        // Houses that aren't active always sit below the active ones
+        const isActiveRow = r => String(r.status).replace(/<[^>]*>/g, '').trim() === 'active';
+        let activeDiff = (isActiveRow(b) ? 1 : 0) - (isActiveRow(a) ? 1 : 0);
+        if (activeDiff !== 0) return activeDiff;
         let valA = a[teamSortColumn], valB = b[teamSortColumn];
         if (typeof valA === 'string') { valA = valA.replace(/<[^>]*>/g, '').toLowerCase(); valB = valB.replace(/<[^>]*>/g, '').toLowerCase(); }
         if (valA < valB) return teamSortDirection === 'asc' ? -1 : 1;
