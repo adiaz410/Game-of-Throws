@@ -1358,3 +1358,24 @@ tr:hover td { background: #1a1d24 !important; }
 .duel-stats .duel-stat-box > div { margin-top: 0 !important; font-variant-numeric: tabular-nums; }
 .duel-stats .duel-stat-box:first-child { text-align: left; border-right: 1px solid var(--line); }
 .duel-stats .duel-stat-box:last-child { text-align: right; }
+
+/* ---- Admin password box ---- */
+.pw-overlay {
+    position: fixed; inset: 0; z-index: 1000;
+    background: rgba(5, 6, 9, 0.7);
+    backdrop-filter: blur(4px);
+    display: flex; align-items: center; justify-content: center;
+    padding: 1rem;
+}
+.pw-dialog {
+    width: 100%; max-width: 360px;
+    background: linear-gradient(180deg, var(--surface-2) 0%, var(--bg-panel) 100%);
+    border: 1px solid var(--gold-line);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 1.25rem 1.35rem;
+    display: flex; flex-direction: column; gap: 0.85rem;
+}
+.pw-dialog h3 { font-family: 'Cinzel', serif; color: var(--border-gold); font-size: 1.05rem; margin: 0; }
+.pw-dialog input { width: 100%; }
+.pw-actions { display: flex; justify-content: flex-end; gap: 0.6rem; }
