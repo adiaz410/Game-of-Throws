@@ -1,0 +1,3228 @@
+const standardSeasonTemplate = {
+    standings: [
+        { team: "House Targaryen (Jon)", owner: "Jon", w: 11, l: 3, pts: 1540, against: 1300 },
+        { team: "House Stark (Arya)", owner: "Arya", w: 10, l: 4, pts: 1490, against: 1320 },
+        { team: "House Lannister (Tyrion)", owner: "Tyrion", w: 9, l: 5, pts: 1420, against: 1380 },
+        { team: "House Baratheon (Stannis)", owner: "Stannis", w: 8, l: 6, pts: 1380, against: 1350 },
+        { team: "House Tyrell (Margaery)", owner: "Margaery", w: 8, l: 6, pts: 1350, against: 1360 },
+        { team: "House Martell (Oberyn)", owner: "Oberyn", w: 7, l: 7, pts: 1300, against: 1310 },
+        { team: "House Greyjoy (Theon)", owner: "Theon", w: 7, l: 7, pts: 1280, against: 1290 },
+        { team: "House Bolton (Ramsay)", owner: "Ramsay", w: 6, l: 8, pts: 1250, against: 1280 },
+        { team: "House Mormont (Jorah)", owner: "Jorah", w: 6, l: 8, pts: 1210, against: 1260 },
+        { team: "House Tully (Edmure)", owner: "Edmure", w: 5, l: 9, pts: 1180, against: 1240 },
+        { team: "House Arryn (Robin)", owner: "Robin", w: 4, l: 10, pts: 1100, against: 1220 },
+        { team: "Night's Watch (Samwell)", owner: "Samwell", w: 3, l: 11, pts: 1050, against: 1200 }
+    ],
+    quarterfinals: [
+        { t1: "House Lannister (Tyrion)", t2: "House Martell (Oberyn)", winner: 1 },
+        { t1: "House Baratheon (Stannis)", t2: "House Tyrell (Margaery)", winner: 1 }
+    ],
+    semifinals: [
+        { t1: "House Targaryen (Jon)", t2: "House Baratheon (Stannis)", winner: 1 },
+        { t1: "House Stark (Arya)", t2: "House Lannister (Tyrion)", winner: 1 }
+    ],
+    thirdPlaceGame: { t1: "House Baratheon (Stannis)", t2: "House Lannister (Tyrion)", winner: 1 },
+    championship: { t1: "House Targaryen (Jon)", t2: "House Stark (Arya)", winner: 1 }
+};
+
+const specific2023Template = {
+    standings: [
+        { team: "House Stark (Arya)", owner: "Arya", w: 10, l: 3, pts: 1520, against: 1300 },
+        { team: "House Targaryen (Jon)", owner: "Jon", w: 9, l: 4, pts: 1480, against: 1310 },
+        { team: "House Lannister (Tyrion)", owner: "Tyrion", w: 8, l: 5, pts: 1410, against: 1350 },
+        { team: "House Baratheon (Stannis)", owner: "Stannis", w: 8, l: 5, pts: 1390, against: 1340 },
+        { team: "House Tyrell (Margaery)", owner: "Margaery", w: 7, l: 6, pts: 1340, against: 1330 },
+        { team: "House Martell (Oberyn)", owner: "Oberyn", w: 7, l: 6, pts: 1310, against: 1320 },
+        { team: "House Greyjoy (Theon)", owner: "Theon", w: 6, l: 7, pts: 1260, against: 1280 },
+        { team: "House Bolton (Ramsay)", owner: "Ramsay", w: 5, l: 8, pts: 1220, against: 1250 },
+        { team: "House Mormont (Jorah)", owner: "Jorah", w: 4, l: 9, pts: 1150, against: 1220 },
+        { team: "House Tully (Edmure)", owner: "Edmure", w: 3, l: 10, pts: 1080, against: 1200 }
+    ],
+    quarterfinals: [
+        { t1: "House Lannister (Tyrion)", t2: "House Martell (Oberyn)", winner: 1 },
+        { t1: "House Baratheon (Stannis)", t2: "House Tyrell (Margaery)", winner: 1 }
+    ],
+    semifinals: [
+        { t1: "House Stark (Arya)", t2: "House Baratheon (Stannis)", winner: 1 },
+        { t1: "House Targaryen (Jon)", t2: "House Lannister (Tyrion)", winner: 1 }
+    ],
+    thirdPlaceGame: { t1: "House Baratheon (Stannis)", t2: "House Lannister (Tyrion)", winner: 1 },
+    championship: { t1: "House Stark (Arya)", t2: "House Targaryen (Jon)", winner: 1 }
+};
+
+const WORKER_URL = 'https://game-of-throws.a-diaz628.workers.dev/';
+
+let saveTimeout = null;
+
+async function saveRealmData(data) {
+    // 1. Always update local storage instantly for a snappy UI
+    localStorage.setItem('gameOfThrowsData', JSON.stringify(data));
+
+    // 2. Clear any pending save timer so rapid consecutive saves get bundled into one
+    if (saveTimeout) clearTimeout(saveTimeout);
+
+    // 3. Automatically push to the cloud after 1.5 seconds of inactivity
+    saveTimeout = setTimeout(async () => {
+        try {
+            let response = await fetch(WORKER_URL, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(data)
+            });
+            
+            if (!response.ok) {
+                let errorText = await response.text();
+                console.error("Cloudflare Worker Error Details:", errorText);
+                throw new Error(`Server returned ${response.status}: ${errorText}`);
+            }
+            console.log("Cloud sync successful!");
+        } catch (error) {
+            console.warn("Cloud sync failed:", error.message);
+        }
+    }, 1500); // 1.5 second delay
+}
+
+// Permanent automatic map from Sleeper Owner/User IDs to Custom House Names
+
+let realmData = {};
+let editModes = { teams: false, currentSeason: false, pastSeason: null, gazette: false };
+let activePageId = 'landing';
+	let h2hViewMode = 'cards';
+let teamSortColumn = 'team';
+let teamSortDirection = 'asc';
+
+let standingsSortState = {
+    alltime: { column: 'winPct', direction: 'desc' },
+    regular: { column: 'winPct', direction: 'desc' },
+    playoff: { column: 'winPct', direction: 'desc' }
+};
+
+function requestPassword(page) {
+    let isEditing = false;
+    if (page === 'teams') isEditing = editModes.teams;
+    else if (page === 'matchups') isEditing = editModes.matchups;
+    else if (page === 'current-edit') isEditing = editModes.currentSeason;
+    else if (page === 'gazette-edit') isEditing = editModes.gazette;
+    else if (page.startsWith('past-season-')) {
+        let yr = page.replace('past-season-', '');
+    } else if (page.startsWith('delete-season-')) {
+        let yr = page.replace('delete-season-', '');
+        let pwd = prompt("Enter password to delete season:");
+        if (pwd === "Domicuatro10!") deleteSeason(yr);
+        else if (pwd !== null) alert("Incorrect password!");
+        return;
+    }
+
+    if (isEditing) {
+        if (page === 'sleeper-settings') toggleSleeperSettings();
+        else if (page === 'gazette-edit') toggleGazetteEdit();
+        else toggleEdit(page);
+    } else {
+        let pwd = prompt("Enter password to edit settings:");
+        if (pwd === "Domicuatro10!") {
+            if (page === 'promote-season') concludeCurrentSeason();
+            else if (page === 'gazette-edit') toggleGazetteEdit();
+            else toggleEdit(page);
+        } else if (pwd !== null) alert("Incorrect password!");
+    }
+}
+
+function toggleEdit(page) {
+    if (page === 'teams') editModes.teams = !editModes.teams;
+    else if (page === 'matchups') editModes.matchups = !editModes.matchups;
+    else if (page === 'current-edit') editModes.currentSeason = !editModes.currentSeason;
+    else if (page.startsWith('past-season-')) {
+        let yr = page.replace('past-season-', '');
+    }
+    renderData();
+}
+
+function toggleGazetteEdit() {
+    editModes.gazette = !editModes.gazette;
+    const container = document.getElementById('gazette-edit-container');
+    if (container) container.classList.toggle('active', editModes.gazette);
+    const btn = document.getElementById('btn-gazette-edit');
+    if (btn) btn.textContent = editModes.gazette ? "⚙️ Close Editor" : "⚙️ Edit";
+    
+    if (editModes.gazette && realmData.gazette) {
+document.getElementById('gazette-title-input').value = realmData.gazette.title || '';
+document.getElementById('gazette-author-input').value = realmData.gazette.author || '';
+document.getElementById('gazette-content-input').value = realmData.gazette.content || '';
+    }
+
+    // Re-render the gazette posts so the delete buttons appear/disappear dynamically
+    renderGazette();
+}
+
+async function saveGazette() {
+    if (!realmData.gazettePosts) realmData.gazettePosts = [];
+    
+    let title = document.getElementById('gazette-title-input').value.trim();
+    let author = document.getElementById('gazette-author-input').value.trim();
+    let content = document.getElementById('gazette-content-input').value.trim();
+    
+    if (!title && !content) {
+alert("Please provide a title or content for the dispatch.");
+return;
+    }
+
+    let newPost = {
+id: Date.now(),
+title: title || "Untitled Dispatch",
+author: author || "Grand Maester",
+content: content || "",
+date: new Date().toLocaleDateString()
+    };
+
+    // Prepend so newest is always first
+    realmData.gazettePosts.unshift(newPost);
+    
+    await saveRealmData(realmData);
+    
+    // Reset form fields and close editor
+    document.getElementById('gazette-title-input').value = '';
+    document.getElementById('gazette-author-input').value = '';
+    document.getElementById('gazette-content-input').value = '';
+    editModes.gazette = false;
+    document.getElementById('gazette-edit-container').classList.remove('active');
+    document.getElementById('btn-gazette-edit').textContent = "⚙️ Edit";
+    
+    renderGazette();
+}
+
+function renderGazette() {
+    const container = document.getElementById('gazette-display-container');
+    if (!container) return;
+
+    if (!realmData.gazettePosts && realmData.gazette) {
+realmData.gazettePosts = [ { id: 1, ...realmData.gazette, date: "" } ];
+    }
+
+    let posts = realmData.gazettePosts || [];
+
+    // Toggle multi-select delete action bar inside the edit container if open
+    let batchDeleteContainer = document.getElementById('gazette-batch-actions');
+    if (editModes.gazette) {
+if (!batchDeleteContainer) {
+    let editContainer = document.getElementById('gazette-edit-container');
+    if (editContainer) {
+        let batchDiv = document.createElement('div');
+        batchDiv.id = 'gazette-batch-actions';
+        batchDiv.style.cssText = "margin-top: 1.5rem; padding-top: 1rem; border-top: 1px dashed var(--line); display: flex; justify-content: space-between; align-items: center;";
+        batchDiv.innerHTML = `
+            <span style="font-family:'Cinzel',serif; font-size:0.85rem; color:var(--border-gold);">Batch Management</span>
+            <button class="action-btn danger-btn" onclick="deleteGazetteEntry()">🗑️ Delete Selected Dispatches</button>
+        `;
+        editContainer.appendChild(batchDiv);
+    }
+} else {
+    batchDeleteContainer.style.display = 'flex';
+}
+    } else if (batchDeleteContainer) {
+batchDeleteContainer.style.display = 'none';
+    }
+
+    if (posts.length === 0) {
+container.innerHTML = `
+    <div class="medieval-slab" style="padding: 2.5rem; margin-bottom: 2rem; text-align: center;">
+        <h3 style="font-family:'Cinzel',serif; color:var(--border-gold); margin-bottom:0.5rem;">No Active Dispatches</h3>
+        <p style="font-style:italic; color:var(--text-muted); font-size:0.95rem;">The realm is currently peaceful. Use the editor above to publish a new chronicle.</p>
+    </div>
+`;
+return;
+    }
+
+    container.innerHTML = posts.map((post, index) => {
+let isNewest = (index === 0);
+let displayStyle = isNewest ? 'block' : 'none';
+let cursorStyle = isNewest ? 'default' : 'pointer';
+let clickAction = isNewest ? '' : `onclick="toggleGazettePost(${post.id})"`;
+let hoverHint = isNewest ? '' : `title="Click to expand/collapse dispatch"`;
+
+// Checkbox and individual delete button appear when edit mode is active
+let controlControlsHtml = editModes.gazette ? `
+    <div style="position: absolute; top: 1.5rem; right: 1.5rem; display: flex; gap: 0.5rem; align-items: center;">
+        <input type="checkbox" class="gazette-select" value="${post.id}" style="width: 18px; height: 18px; cursor: pointer;" title="Select for batch deletion">
+        <button class="action-btn danger-btn" onclick="deleteGazetteEntry(${post.id})" style="padding: 0.2rem 0.6rem; font-size: 0.75rem;">🗑️ Delete</button>
+    </div>
+` : '';
+
+return `
+    <div class="medieval-slab" style="padding: 2.5rem; margin-bottom: 2rem; position: relative;">
+        ${controlControlsHtml}
+        <h3 ${clickAction} ${hoverHint} style="font-family:'Cinzel',serif; color:var(--border-gold); margin-bottom:0.5rem; cursor:${cursorStyle}; display: inline-block;">
+            ${isNewest ? '' : '📜 '} ${post.title} ${isNewest ? '' : '<span style="font-size:0.75rem; color:var(--text-muted); font-style:italic; font-family:\'Lora\',serif;">(Click to toggle)</span>'}
+        </h3>
+        <p style="font-style:italic; color:var(--text-muted); font-size:0.95rem; margin-bottom:1.5rem;">Published by ${post.author} ${post.date ? 'on ' + post.date : ''}</p>
+        <div id="gazette-body-${post.id}" style="display: ${displayStyle};">
+            <p style="line-height:1.8; font-size:1.05rem;">${(post.content || "").replace(/\n/g, '<br>')}</p>
+        </div>
+    </div>
+`;
+    }).join('');
+}
+
+function setH2HView(view) {
+    h2hViewMode = view;
+    document.getElementById('btn-h2h-cards').classList.toggle('active', view === 'cards');
+    document.getElementById('btn-h2h-matrix').classList.toggle('active', view === 'matrix');
+    renderH2H();
+}
+
+let h2hRivalriesOnly = false;
+
+function toggleRivalryFilter() {
+    h2hRivalriesOnly = !h2hRivalriesOnly;
+    const btn = document.getElementById('btn-rivalry-filter');
+    if (btn) {
+        btn.classList.toggle('active', h2hRivalriesOnly);
+    }
+    filterH2H();
+}
+
+function filterH2H() {
+    const selectedHouse = document.getElementById('h2h-house-filter') ? document.getElementById('h2h-house-filter').value.toLowerCase() : '';
+    const cards = document.querySelectorAll('#h2h-grid .duel-card');
+    
+    cards.forEach(card => {
+        const text = card.innerText.toLowerCase();
+        const hasBowl = card.querySelector('.bowl-title') !== null;
+        
+        let matchesHouse = (selectedHouse === "" || text.includes(selectedHouse));
+        let matchesRivalry = (!h2hRivalriesOnly || hasBowl);
+
+        if (matchesHouse && matchesRivalry) {
+            card.style.display = "flex";
+        } else {
+            card.style.display = "none";
+        }
+    });
+}
+
+function compileH2HData() {
+    let records = {};
+
+
+    let datasets = {};
+    for (let yr in HISTORICAL_MATCHUPS) datasets[yr] = HISTORICAL_MATCHUPS[yr];
+
+    if (realmData.pastSeasonDetails) {
+for (let yr in realmData.pastSeasonDetails) {
+    let details = realmData.pastSeasonDetails[yr];
+    if (details && Array.isArray(details.archivedMatchups)) {
+        datasets[yr] = details.archivedMatchups;
+    }
+}
+    }
+
+    const liveSeason = getLiveSeason();
+    if (liveSeason && !(Array.isArray(datasets[liveSeason.year]) && datasets[liveSeason.year].length)) {
+datasets[liveSeason.year] = getLiveCompletedGames(liveSeason).map(g => ({
+    owner: g.a,
+    opponentOwner: g.b,
+    week: g.week,
+    score: `${g.scoreA} - ${g.scoreB}`,
+    type: g.week > REG_SEASON_WEEKS ? 'playoff' : 'reg'
+}));
+    }
+
+    for (let yr in datasets) {
+let ds = datasets[yr];
+if (!ds || !Array.isArray(ds)) continue;
+
+let processedGames = new Set();
+
+// Check if dataset is raw Sleeper objects (grouped by week & matchup_id)
+let isRawSleeper = ds.length > 0 && ds[0].matchup_id !== undefined;
+
+if (isRawSleeper) {
+    let weeksMap = {};
+    ds.forEach(m => {
+        let wk = m.week;
+        let mId = m.matchup_id;
+        if (!wk || !mId) return;
+        if (!weeksMap[wk]) weeksMap[wk] = {};
+        if (!weeksMap[wk][mId]) weeksMap[wk][mId] = [];
+        weeksMap[wk][mId].push(m);
+    });
+
+    for (let wk in weeksMap) {
+        for (let mId in weeksMap[wk]) {
+            let pair = weeksMap[wk][mId];
+            if (pair.length < 2) continue;
+
+            let t1 = pair[0];
+            let t2 = pair[1];
+
+            let ownerA = getOwnerName(t1.houseName || SLEEPER_AUTO_HOUSE_MAP[t1.roster_id]);
+            let ownerB = getOwnerName(t2.houseName || SLEEPER_AUTO_HOUSE_MAP[t2.roster_id]);
+
+            if (!ownerA || !ownerB || ownerA === ownerB) continue;
+
+            let sortedOwners = [ownerA.toLowerCase(), ownerB.toLowerCase()].sort();
+            let gameKey = `${yr}-w${wk}-${sortedOwners[0]}-${sortedOwners[1]}`;
+            if (processedGames.has(gameKey)) continue;
+            processedGames.add(gameKey);
+
+            let scoreA = parseFloat(t1.points) || 0;
+            let scoreB = parseFloat(t2.points) || 0;
+            if (scoreA === scoreB) continue;
+
+            let actualWinner = scoreA > scoreB ? ownerA : ownerB;
+            let regPair = [ownerA, ownerB].sort((a, b) => a.localeCompare(b));
+            let k1 = regPair[0];
+            let k2 = regPair[1];
+
+            let matchedBowlTitle = getBowlTitle(ownerA, ownerB);
+
+            if (!records[k1]) records[k1] = {};
+            if (!records[k1][k2]) {
+                records[k1][k2] = { 
+                    k1RegW: 0, k1RegL: 0, k1PlayW: 0, k1PlayL: 0,
+                    k2RegW: 0, k2RegL: 0, k2PlayW: 0, k2PlayL: 0,
+                    bowlName: matchedBowlTitle
+                };
+            } else if (matchedBowlTitle && !records[k1][k2].bowlName) {
+                records[k1][k2].bowlName = matchedBowlTitle;
+            }
+
+            let stat = records[k1][k2];
+            let isPlayoff = parseInt(wk) >= 15;
+            let k1IsWinner = (actualWinner.toLowerCase() === k1.toLowerCase());
+
+            if (k1IsWinner) {
+                if (isPlayoff) { stat.k1PlayW++; stat.k2PlayL++; }
+                else { stat.k1RegW++; stat.k2RegL++; }
+            } else {
+                if (isPlayoff) { stat.k2PlayW++; stat.k1PlayL++; }
+                else { stat.k2RegW++; stat.k1RegL++; }
+            }
+        }
+    }
+} else {
+    // Handle manual or preloaded datasets (like 2019-2025 static arrays)
+    ds.forEach(m => {
+        let ownerA = getOwnerName(m.owner);
+        let ownerB = getOwnerName(m.opponentOwner);
+        let wk = m.week;
+        let matchType = m.type || "reg";
+
+        if (!ownerA || !ownerB || ownerA === ownerB) return;
+
+        let sortedOwners = [ownerA.toLowerCase(), ownerB.toLowerCase()].sort();
+        let gameKey = `${yr}-w${wk}-${sortedOwners[0]}-${sortedOwners[1]}`;
+
+        if (processedGames.has(gameKey)) return;
+        processedGames.add(gameKey);
+
+        let parts = m.score ? m.score.split(" - ") : [0, 0];
+        let scoreA = parseFloat(parts[0]) || 0;
+        let scoreB = parseFloat(parts[1]) || 0;
+
+        if (scoreA === scoreB) return;
+
+        let actualWinner = scoreA > scoreB ? ownerA : ownerB;
+        let regPair = [ownerA, ownerB].sort((a, b) => a.localeCompare(b));
+        let k1 = regPair[0];
+        let k2 = regPair[1];
+
+        let matchedBowlTitle = getBowlTitle(ownerA, ownerB);
+
+        if (!records[k1]) records[k1] = {};
+        if (!records[k1][k2]) {
+            records[k1][k2] = { 
+                k1RegW: 0, k1RegL: 0, k1PlayW: 0, k1PlayL: 0,
+                k2RegW: 0, k2RegL: 0, k2PlayW: 0, k2PlayL: 0,
+                bowlName: matchedBowlTitle
+            };
+        } else if (matchedBowlTitle && !records[k1][k2].bowlName) {
+            records[k1][k2].bowlName = matchedBowlTitle;
+        }
+
+        let stat = records[k1][k2];
+        let isPlayoff = String(matchType).toLowerCase().includes("playoff") || parseInt(wk) >= 15;
+        let k1IsWinner = (actualWinner.toLowerCase() === k1.toLowerCase());
+
+        if (k1IsWinner) {
+            if (isPlayoff) { stat.k1PlayW++; stat.k2PlayL++; }
+            else { stat.k1RegW++; stat.k2RegL++; }
+        } else {
+            if (isPlayoff) { stat.k2PlayW++; stat.k1PlayL++; }
+            else { stat.k2RegW++; stat.k1RegL++; }
+        }
+    });
+}
+    }
+
+    let flattenedRecords = {};
+    for (let k1 in records) {
+for (let k2 in records[k1]) {
+    let data = records[k1][k2];
+    if (!flattenedRecords[k1]) flattenedRecords[k1] = {};
+    if (!flattenedRecords[k2]) flattenedRecords[k2] = {};
+
+    let sharedBowlName = data.bowlName || "";
+
+    flattenedRecords[k1][k2] = { regW: data.k1RegW, regL: data.k1RegL, playW: data.k1PlayW, playL: data.k1PlayL, bowlName: sharedBowlName };
+    flattenedRecords[k2][k1] = { regW: data.k2RegW, regL: data.k2RegL, playW: data.k2PlayW, playL: data.k2PlayL, bowlName: sharedBowlName };
+}
+    }
+
+    return flattenedRecords;
+}
+
+function renderH2H() {
+    const grid = document.getElementById('h2h-grid');
+    const matrixContainer = document.getElementById('h2h-matrix-container');
+    const filterContainer = document.getElementById('h2h-filter-container');
+    const availableTeams = getAvailableTeams();
+
+    const filterSelect = document.getElementById('h2h-house-filter');
+    if (filterSelect) {
+const currentVal = filterSelect.value;
+let houses = new Set();
+availableTeams.forEach(t => houses.add(t.trim()));
+let sortedHouses = Array.from(houses).sort();
+filterSelect.innerHTML = '<option value="">All Houses</option>' + sortedHouses.map(h => `
+    <option value="${h}" ${currentVal === h ? 'selected' : ''}>${h}</option>
+`).join('');
+    }
+
+    grid.innerHTML = `<p style="color:var(--border-gold);">Compiling all-time head-to-head records across seasons...</p>`;
+    
+    let h2hMap = compileH2HData();
+
+    if (h2hViewMode === 'cards') {
+grid.style.display = 'grid';
+matrixContainer.style.display = 'none';
+filterContainer.style.display = 'flex';
+
+let pairKeysProcessed = new Set();
+let matchupsList = [];
+
+// Loop through all teams present in the h2hMap
+let allTeams = Object.keys(h2hMap);
+for (let i = 0; i < allTeams.length; i++) {
+    for (let j = i + 1; j < allTeams.length; j++) {
+        let t1 = allTeams[i];
+        let t2 = allTeams[j];
+
+        let pairKey = [t1.toLowerCase(), t2.toLowerCase()].sort().join('|');
+        if (pairKeysProcessed.has(pairKey)) continue;
+        pairKeysProcessed.add(pairKey);
+
+        // Safely pull stats from each team's perspective
+        let stats1 = (h2hMap[t1] && h2hMap[t1][t2]) ? h2hMap[t1][t2] : { regW: 0, regL: 0, playW: 0, playL: 0, bowlName: "" };
+        let stats2 = (h2hMap[t2] && h2hMap[t2][t1]) ? h2hMap[t2][t1] : { regW: 0, regL: 0, playW: 0, playL: 0, bowlName: "" };
+
+        let t1TotalW = (stats1.regW || 0) + (stats1.playW || 0);
+        let t2TotalW = (stats2.regW || 0) + (stats2.playW || 0);
+        let totalGames = t1TotalW + t2TotalW;
+        
+        // If no games were played between these two at all, skip generating a blank card
+        if (totalGames === 0) continue;
+
+        let bowlName = stats1.bowlName || stats2.bowlName || "";
+
+        matchupsList.push({ t1, t2, stats1, stats2, t1TotalW, t2TotalW, totalGames, bowlName });
+    }
+}
+
+matchupsList.sort((a, b) => {
+    if (b.totalGames !== a.totalGames) {
+        return b.totalGames - a.totalGames;
+    }
+    let aHasBowl = a.bowlName.trim() !== "" ? 1 : 0;
+    let bHasBowl = b.bowlName.trim() !== "" ? 1 : 0;
+    return bHasBowl - aHasBowl;
+});
+
+let cardsHtml = '';
+matchupsList.forEach(m => {
+    let { t1, t2, stats1, stats2, t1TotalW, t2TotalW, bowlName } = m;
+
+    let leaderClass = "";
+    if (t1TotalW > t2TotalW) leaderClass = "leader-left";
+    else if (t2TotalW > t1TotalW) leaderClass = "leader-right";
+
+    let colorT1 = t1TotalW > t2TotalW ? '#c5a059' : 'var(--text-main)';
+    let colorT2 = t2TotalW > t1TotalW ? '#c5a059' : 'var(--text-main)';
+
+    let bowlHtml = bowlName.trim() !== "" 
+        ? `<div class="bowl-title">⚔️ ${bowlName} ⚔️</div>` : '';
+
+    cardsHtml += `
+        <div class="duel-card ${leaderClass}">
+            ${bowlHtml}
+            <div class="duel-header">
+                <span class="duel-house">${formatNameWithBanner(t1)}</span>
+                <span class="duel-vs">vs</span>
+                <span class="duel-house" style="text-align:right;">${formatNameWithBanner(t2)}</span>
+            </div>
+            <div class="duel-stats-single" onclick="toggleCardExpansion(this.nextElementSibling)" style="cursor:pointer;" title="Click to view breakdown">
+                <div class="stat-col-header">All-Time Record</div>
+                <div class="stat-val-row">
+                    <strong style="color:${colorT1};">${t1TotalW}</strong>
+                    <span style="color:var(--text-muted)">–</span>
+                    <strong style="color:${colorT2};">${t2TotalW}</strong>
+                </div>
+            </div>
+            <button class="expand-toggle-btn" onclick="toggleCardExpansion(this)">▼ View Breakdown</button>
+            <div class="duel-details-container">
+                <div style="font-size: 0.8rem; font-family:'Cinzel',serif; color:var(--border-gold); text-align:center; border-bottom:1px dashed var(--line); padding-bottom:0.3rem;">Regular & Playoff Splits</div>
+                <div style="display:flex; justify-content:space-between; font-size:0.85rem; padding: 0.2rem 0;">
+                    <span>Regular Season:</span>
+                    <strong>${stats1.regW} – ${stats1.regL}</strong>
+                </div>
+                <div style="display:flex; justify-content:space-between; font-size:0.85rem; padding: 0.2rem 0;">
+                    <span>Playoffs:</span>
+                    <strong>${stats1.playW} – ${stats1.playL}</strong>
+                </div>
+            </div>
+        </div>
+    `;
+});
+
+grid.innerHTML = cardsHtml || `<p style="color: var(--text-muted);">No head-to-head records found.</p>`;
+filterH2H();
+    } else {
+grid.style.display = 'none';
+matrixContainer.style.display = 'block';
+filterContainer.style.display = 'none';
+
+let activeTeams = availableTeams.filter(t => {
+    let st = realmData.standings.find(s => s.team.trim().toLowerCase() === t.trim().toLowerCase());
+    return !st || st.status !== 'exiled to Essos';
+});
+
+let headerCols = activeTeams.map(t => `<th>${formatNameWithBanner(t)}</th>`).join('');
+let matrixRows = activeTeams.map(rowTeam => {
+    let cells = activeTeams.map(colTeam => {
+        if (rowTeam === colTeam) return `<td style="background:var(--surface-sunken);">-</td>`;
+        let entry = (h2hMap[rowTeam] && h2hMap[rowTeam][colTeam]) ? h2hMap[rowTeam][colTeam] : { regW: 0, regL: 0, playW: 0, playL: 0 };
+        let totalW = entry.regW + entry.playW;
+        let totalL = entry.regL + entry.playL;
+        let cls = totalW > totalL ? 'matrix-cell-win' : (totalL > totalW ? 'matrix-cell-loss' : 'matrix-cell-tie');
+        return `<td class="${cls}">${totalW}–${totalL}</td>`;
+    }).join('');
+
+    return `<tr><th><strong>${formatNameWithBanner(rowTeam)}</strong></th>${cells}</tr>`;
+}).join('');
+
+matrixContainer.innerHTML = `
+    <table class="matrix-table">
+        <thead><tr><th>House vs Opponent</th>${headerCols}</tr></thead>
+        <tbody>${matrixRows}</tbody>
+    </table>
+`;
+    }
+}
+async function deleteSeason(year) {
+    if (!confirm(`Are you sure you want to completely delete the ${year} season? This action cannot be undone.`)) return;
+
+    realmData.seasons = realmData.seasons.filter(s => s.year !== year);
+    delete realmData.pastSeasonDetails[year];
+
+    await saveRealmData(realmData);
+    renderData();
+    switchPage('seasons');
+    alert(`Season ${year} has been deleted.`);
+}
+
+async function concludeCurrentSeason() {
+    if (!confirm("Are you sure you want to conclude the current season, archive it into history, and reset for a new season?")) return;
+    
+    let cs = realmData.currentSeason;
+    let yr = cs.year || "2026";
+
+    // Fully sync and lock the final state of the bracket right now
+    syncBracketData(cs);
+
+    let leagueId = realmData.sleeperLeagueId;
+    let archivedMatchups = [];
+
+    if (leagueId) {
+        try {
+            let weekPromises = [];
+            for (let w = 1; w <= 17; w++) {
+                weekPromises.push(fetch(`https://api.sleeper.app/v1/league/${leagueId}/matchups/${w}`).then(res => res.json()).catch(() => []));
+            }
+
+            const [usersRes, rostersRes, ...allWeeksData] = await Promise.all([
+                fetch(`https://api.sleeper.app/v1/league/${leagueId}/users`),
+                fetch(`https://api.sleeper.app/v1/league/${leagueId}/rosters`),
+                ...weekPromises
+            ]);
+
+            let users = usersRes.ok ? await usersRes.json() : [];
+            let rosters = rostersRes.ok ? await rostersRes.json() : [];
+
+            let userMap = {};
+            users.forEach(u => { userMap[u.user_id] = u.display_name || u.username; });
+
+            let rosterToHouseMap = {};
+            rosters.forEach(r => {
+                let ownerName = userMap[r.owner_id] || `Roster #${r.roster_id}`;
+                let assignedHouse = resolveSleeperHouse(r, userMap);
+                rosterToHouseMap[r.roster_id] = assignedHouse;
+            });
+
+            allWeeksData.forEach((weekMatchups, index) => {
+                let wkNum = index + 1;
+                if (Array.isArray(weekMatchups)) {
+                    weekMatchups.forEach(m => {
+                        let resolvedHouse = rosterToHouseMap[m.roster_id] || `Roster #${m.roster_id}`;
+                        archivedMatchups.push({ 
+                            season: yr, 
+                            week: wkNum.toString(), 
+                            houseName: resolvedHouse,
+                            ...m 
+                        });
+                    });
+                }
+            });
+        } catch (e) {
+            console.error("Could not fetch full Sleeper history during conclusion:", e);
+        }
+    }
+
+    // Save a deep-cloned static snapshot so past brackets never change again
+    realmData.pastSeasonDetails[yr] = JSON.parse(JSON.stringify(cs));
+    realmData.pastSeasonDetails[yr].archivedMatchups = archivedMatchups;
+    realmData.pastSeasonDetails[yr].isLocked = true; // Flag to lock historical bracket
+    
+    if (!realmData.seasons.some(s => s.year === yr)) {
+        realmData.seasons.unshift({ year: yr });
+    }
+
+    let nextYr = (parseInt(yr) + 1).toString();
+    realmData.currentSeason = {
+        year: nextYr,
+        standings: realmData.standings.filter(s => s.status !== 'exiled to Essos').map(s => ({ team: s.team, owner: s.team, w: 0, l: 0, pts: 0, against: 0 })),
+        quarterfinals: [{ t1: "", t2: "", winner: 0 }, { t1: "", t2: "", winner: 0 }],
+        semifinals: [{ t1: "", t2: "", winner: 0 }, { t1: "", t2: "", winner: 0 }],
+        thirdPlaceGame: { t1: "", t2: "", winner: 0 },
+        championship: { t1: "", t2: "", winner: 0 }
+    };
+
+    realmData.sleeperLeagueId = "";
+    realmData.sleeperMappings = {};
+
+    await saveRealmData(realmData);
+    renderData();
+    alert(`Season ${yr} successfully concluded and archived into history! Current season updated to ${nextYr}.`);
+    switchPage('current-season');
+}
+
+const teamsPages = ['teams', 'rankings', 'team-profiles'];
+const historyPages = ['h2h', 'standings', 'seasons', 'champions', 'accolades'];
+
+function switchPage(pageId) {
+    activePageId = pageId;
+    window.location.hash = `#/${pageId}`;
+    window.scrollTo(0, 0);
+    
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('nav button, .dropdown-toggle').forEach(b => b.classList.remove('active'));
+    
+    const targetPage = document.getElementById(pageId);
+    if (targetPage) targetPage.classList.add('active');
+
+    if (pageId.startsWith('past-season-')) {
+        document.getElementById('past-seasons-tab').classList.add('active');
+    } else if (teamsPages.includes(pageId)) {
+        document.getElementById('teams-menu-tab').classList.add('active');
+    } else if (historyPages.includes(pageId)) {
+        document.getElementById('history-tab').classList.add('active');
+    } else {
+        const btn = document.querySelector(`nav button[onclick*="'${pageId}'"]`);
+        if (btn) btn.classList.add('active');
+    }
+
+    if (pageId === 'current-season') {
+        loadSleeperMatchups();
+    } else if (pageId === 'team-profiles') {
+        initTeamProfileDropdown();
+    } else if (pageId === 'maesters-gazette') {
+        renderGazette();
+    } else if (pageId === 'h2h') {
+        renderH2H();
+    }
+}
+
+function sortDataNewestToOldest() {
+    if (realmData.seasons) realmData.seasons.sort((a, b) => parseInt(b.year) - parseInt(a.year));
+}
+
+function getAvailableTeams() {
+    return realmData.standings ? realmData.standings.map(s => s.team) : [];
+}
+
+function toggleCardExpansion(btn) {
+    const card = btn.closest('.duel-card');
+    card.classList.toggle('expanded');
+    btn.textContent = card.classList.contains('expanded') ? '▲ Hide Breakdown' : '▼ View Breakdown';
+}
+
+function sortStandingsArray(standingsArr) {
+    if (!standingsArr) return;
+    standingsArr.sort((a, b) => {
+        let wDiff = (b.w || 0) - (a.w || 0);
+        if (wDiff !== 0) return wDiff;
+        return (b.pts || 0) - (a.pts || 0);
+    });
+}
+
+function areAllTeams14Games(cs) {
+    if (!cs || !cs.standings || cs.standings.length === 0) return false;
+    for (let st of cs.standings) {
+        let played = (st.w || 0) + (st.l || 0);
+        if (played < 14) return false;
+    }
+    return true;
+}
+
+function renderArchivedSeasonMatchups(year) {
+    const grid = document.getElementById(`past-season-${year}-matchups-grid`);
+    const weekSelect = document.getElementById(`season-${year}-week-select`);
+    if (!grid || !weekSelect) return;
+
+    const selectedWeek = weekSelect.value;
+    const details = realmData.pastSeasonDetails ? realmData.pastSeasonDetails[year] : null;
+    let dataset = details && details.archivedMatchups ? details.archivedMatchups : [];
+
+    // Fallback support for older static past seasons (2019-2025)
+    if (dataset.length === 0) {
+const builtIn = getHistoricalMatchups(year);
+if (builtIn) dataset = builtIn;
+    }
+
+    const weekMatches = dataset.filter(m => String(m.week) === String(selectedWeek));
+
+    if (weekMatches.length === 0) {
+grid.innerHTML = `<p style="color: var(--text-muted); font-style: italic;">No matchup records found for Week ${selectedWeek}.</p>`;
+return;
+    }
+
+    // Group matchups by matchup_id if they are raw Sleeper objects, or unique pairs otherwise
+    let matchupPairs = {};
+    weekMatches.forEach(m => {
+let mId = m.matchup_id || `${m.owner}-${m.opponentOwner}`;
+if (!matchupPairs[mId]) matchupPairs[mId] = [];
+matchupPairs[mId].push(m);
+    });
+
+    let html = '';
+    for (let mId in matchupPairs) {
+let pair = matchupPairs[mId];
+
+// Handle static custom dataset format (the built-in 2019-2025 data in /data)
+if (pair.length === 1 && pair[0].score) {
+    let m = pair[0];
+    let scores = m.score.split(" - ");
+    let teamScore = parseFloat(scores[0]) || 0;
+    let oppScore = parseFloat(scores[1]) || 0;
+    let colorTeam = teamScore > oppScore ? '#c5a059' : 'var(--text-main)';
+    let colorOpp = oppScore > teamScore ? '#c5a059' : 'var(--text-main)';
+
+    html += `
+        <div class="duel-card">
+            <div class="duel-header">
+                <span class="duel-house">${formatNameWithBanner(m.owner || m.house)}</span>
+                <span class="duel-vs">vs</span>
+                <span class="duel-house" style="text-align:right;">${formatNameWithBanner(m.opponentOwner || m.opponent)}</span>
+            </div>
+            <div class="duel-stats" style="display:flex; justify-content:space-around; padding: 0.8rem 0; background:var(--surface-sunken); border:1px solid var(--line);">
+                <div style="text-align:center;">
+                    <div style="font-size:0.7rem; color:var(--text-muted); text-transform:uppercase;">${m.owner || m.house}</div>
+                    <div style="font-size:1.1rem; font-weight:bold; color:${colorTeam};">${teamScore.toFixed(2)}</div>
+                </div>
+                <div style="display:flex; align-items:center; color:var(--text-muted);">–</div>
+                <div style="text-align:center;">
+                    <div style="font-size:0.7rem; color:var(--text-muted); text-transform:uppercase;">${m.opponentOwner || m.opponent}</div>
+                    <div style="font-size:1.1rem; font-weight:bold; color:${colorOpp};">${oppScore.toFixed(2)}</div>
+                </div>
+            </div>
+        </div>
+    `;
+} else if (pair.length >= 2) {
+    // Handle raw Sleeper multi-roster object structure
+    let team1 = pair[0];
+    let team2 = pair[1];
+    
+    // 1. Check if houseName was pre-saved during conclusion
+    let t1Name = team1.houseName || "";
+    let t2Name = team2.houseName || "";
+
+    // 2. Fallback lookup via SLEEPER_AUTO_HOUSE_MAP or standings
+    if (!t1Name || t1Name.startsWith("Roster #")) {
+        t1Name = SLEEPER_AUTO_HOUSE_MAP[team1.roster_id] || `Roster #${team1.roster_id}`;
+    }
+    if (!t2Name || t2Name.startsWith("Roster #")) {
+        t2Name = SLEEPER_AUTO_HOUSE_MAP[team2.roster_id] || `Roster #${team2.roster_id}`;
+    }
+
+    if (details && details.standings) {
+        // If standings stored owner/team info, attempt matching
+        let found1 = details.standings.find(st => st.team && st.team.toLowerCase().includes(t1Name.toLowerCase()));
+        let found2 = details.standings.find(st => st.team && st.team.toLowerCase().includes(t2Name.toLowerCase()));
+        if (found1) t1Name = found1.team;
+        if (found2) t2Name = found2.team;
+    }
+
+    let t1Score = team1.points !== undefined ? team1.points : 0;
+    let t2Score = team2.points !== undefined ? team2.points : 0;
+    let colorT1 = t1Score > t2Score ? '#c5a059' : 'var(--text-main)';
+    let colorT2 = t2Score > t1Score ? '#c5a059' : 'var(--text-main)';
+
+    html += `
+        <div class="duel-card">
+            <div class="duel-header">
+                <span class="duel-house">${formatNameWithBanner(t1Name)}</span>
+                <span class="duel-vs">vs</span>
+                <span class="duel-house" style="text-align:right;">${formatNameWithBanner(t2Name)}</span>
+            </div>
+            <div class="duel-stats">
+                <div class="duel-stat-box" style="text-align: left; padding-left: 0.5rem;">
+                    <div style="font-size: 1.1rem; margin-top: 0.3rem;">
+                        <strong style="color:${colorT1};">${t1Score.toFixed(2)}</strong> <span style="font-size:0.75rem; color:var(--text-muted);">PTS</span>
+                    </div>
+                </div>
+                <div class="duel-stat-box" style="text-align: right; padding-right: 0.5rem;">
+                    <div style="font-size: 1.1rem; margin-top: 0.3rem;">
+                        <strong style="color:${colorT2};">${t2Score.toFixed(2)}</strong> <span style="font-size:0.75rem; color:var(--text-muted);">PTS</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `;
+}
+    }
+
+    grid.innerHTML = html || `<p style="color: var(--text-muted);">No matchups found for Week ${selectedWeek}.</p>`;
+}
+
+function calculateTeamStats() {
+    let stats = {};
+    let available = getAvailableTeams();
+
+    available.forEach(name => {
+        let foundStanding = realmData.standings ? realmData.standings.find(s => s.team.trim().toLowerCase() === name.trim().toLowerCase()) : null;
+        let defaultStatus = foundStanding && foundStanding.status ? foundStanding.status : "active";
+
+        stats[name] = { 
+            championships: 0, seasonsPlayed: 0, playoffApps: 0, champApps: 0, champSeasons: [], status: defaultStatus, worstRank: -1,
+            hasWonChamp: false, hasLostChamp: false, hasWon3rd: false, hasLost3rd: false,
+            bestRegRank: Infinity,
+            winsVs: {}, lossesVs: {}
+        };
+    });
+
+    const findMatchingTeamKey = (name, targetStats) => {
+        if (!name) return null;
+        let cleanName = name.toLowerCase();
+        return Object.keys(targetStats).find(k => k.toLowerCase() === cleanName || cleanName.includes(k.toLowerCase()) || k.toLowerCase().includes(cleanName));
+    };
+
+    let allTimeH2H = compileH2HData();
+    for (let teamA in allTimeH2H) {
+        let matchedA = findMatchingTeamKey(teamA, stats) || teamA;
+        if (!stats[matchedA]) {
+            let foundS = realmData.standings ? realmData.standings.find(s => s.team.trim().toLowerCase() === matchedA.toLowerCase()) : null;
+            stats[matchedA] = { championships: 0, seasonsPlayed: 0, playoffApps: 0, champApps: 0, champSeasons: [], status: foundS ? foundS.status : "active", worstRank: -1, bestRegRank: Infinity, winsVs: {}, lossesVs: {} };
+        }
+        for (let teamB in allTimeH2H[teamA]) {
+            let matchedB = findMatchingTeamKey(teamB, stats) || teamB;
+            let matchData = allTimeH2H[teamA][teamB];
+            let totalW = (matchData.regW || 0) + (matchData.playW || 0);
+            let totalL = (matchData.regL || 0) + (matchData.playL || 0);
+            if (totalW > 0) stats[matchedA].winsVs[matchedB] = totalW;
+            if (totalL > 0) stats[matchedA].lossesVs[matchedB] = totalL;
+        }
+    }
+
+    if (realmData.seasons) {
+        realmData.seasons.forEach(season => {
+            const details = realmData.pastSeasonDetails ? realmData.pastSeasonDetails[season.year] : null;
+            if (!details) return;
+
+            if (details.standings) {
+                details.standings.forEach((st, idx) => {
+                    let matchedKey = findMatchingTeamKey(st.team, stats);
+                    if (matchedKey && stats[matchedKey]) {
+                        stats[matchedKey].seasonsPlayed += 1;
+                        let rank = idx + 1;
+                        if (rank < stats[matchedKey].bestRegRank) stats[matchedKey].bestRegRank = rank;
+                        if (rank > stats[matchedKey].worstRank) stats[matchedKey].worstRank = rank;
+                    }
+                });
+            }
+
+            if (details.championship && (details.championship.winner === 1 || details.championship.winner === 2)) {
+                const champTeam = details.championship.winner === 2 ? details.championship.t2 : details.championship.t1;
+                const runnerTeam = details.championship.winner === 2 ? details.championship.t1 : details.championship.t2;
+
+                let matchedChamp = findMatchingTeamKey(champTeam, stats);
+                let matchedRunner = findMatchingTeamKey(runnerTeam, stats);
+
+                if (matchedChamp && stats[matchedChamp]) {
+                    stats[matchedChamp].hasWonChamp = true;
+                    stats[matchedChamp].championships += 1;
+                    if (!stats[matchedChamp].champSeasons.includes(season.year)) stats[matchedChamp].champSeasons.push(season.year);
+                }
+                if (matchedRunner && stats[matchedRunner]) {
+                    stats[matchedRunner].hasLostChamp = true;
+                }
+
+                [matchedChamp, matchedRunner].forEach(mKey => {
+                    if (mKey && stats[mKey]) stats[mKey].champApps += 1;
+                });
+            }
+
+            if (details.thirdPlaceGame && (details.thirdPlaceGame.winner === 1 || details.thirdPlaceGame.winner === 2)) {
+                const tpWinner = details.thirdPlaceGame.winner === 2 ? details.thirdPlaceGame.t2 : details.thirdPlaceGame.t1;
+                const tpLoser = details.thirdPlaceGame.winner === 2 ? details.thirdPlaceGame.t1 : details.thirdPlaceGame.t2;
+
+                let matchedTpWin = findMatchingTeamKey(tpWinner, stats);
+                let matchedTpLose = findMatchingTeamKey(tpLoser, stats);
+
+                if (matchedTpWin && stats[matchedTpWin]) stats[matchedTpWin].hasWon3rd = true;
+                if (matchedTpLose && stats[matchedTpLose]) stats[matchedTpLose].hasLost3rd = true;
+            }
+
+            let playoffTeams = new Set();
+            if (details.byes) details.byes.forEach(b => { if (b.team) playoffTeams.add(b.team.trim()); });
+            if (details.quarterfinals) details.quarterfinals.forEach(q => { if (q.t1) playoffTeams.add(q.t1.trim()); if (q.t2) playoffTeams.add(q.t2.trim()); });
+            if (details.semifinals) details.semifinals.forEach(sf => { if (sf.t1) playoffTeams.add(sf.t1.trim()); if (sf.t2) playoffTeams.add(sf.t2.trim()); });
+
+            playoffTeams.forEach(ptName => {
+                let matchedPt = findMatchingTeamKey(ptName, stats);
+                if (matchedPt && stats[matchedPt]) stats[matchedPt].playoffApps += 1;
+            });
+        });
+    }
+
+    return Object.keys(stats).map(team => {
+        let data = stats[team];
+        
+        let maxL = 0;
+        let nemesisList = [];
+        for (let opp in data.lossesVs) {
+            let val = data.lossesVs[opp];
+            if (val > maxL) {
+                maxL = val;
+                nemesisList = [opp];
+            } else if (val === maxL && val > 0) {
+                nemesisList.push(opp);
+            }
+        }
+        
+        if (nemesisList.length > 1) {
+            let maxPlayoffL = -1;
+            let bestNemesis = [];
+            nemesisList.forEach(opp => {
+                let h2hData = allTimeH2H[team] && allTimeH2H[team][opp] ? allTimeH2H[team][opp] : { playL: 0 };
+                let pL = h2hData.playL || 0;
+                if (pL > maxPlayoffL) {
+                    maxPlayoffL = pL;
+                    bestNemesis = [opp];
+                } else if (pL === maxPlayoffL) {
+                    bestNemesis.push(opp);
+                }
+            });
+            nemesisList = bestNemesis;
+        }
+
+        let nemesisStr = "-";
+        if (nemesisList.length === 1) {
+            nemesisStr = formatNameWithBanner(nemesisList[0]);
+        } else if (nemesisList.length > 1) {
+            nemesisStr = `Many (${nemesisList.length})`;
+        }
+
+        let maxW = 0;
+        let victimList = [];
+        for (let opp in data.winsVs) {
+            let val = data.winsVs[opp];
+            if (val > maxW) {
+                maxW = val;
+                victimList = [opp];
+            } else if (val === maxW && val > 0) {
+                victimList.push(opp);
+            }
+        }
+
+        if (victimList.length > 1) {
+            let maxPlayoffW = -1;
+            let bestVictim = [];
+            victimList.forEach(opp => {
+                let h2hData = allTimeH2H[team] && allTimeH2H[team][opp] ? allTimeH2H[team][opp] : { playW: 0 };
+                let pW = h2hData.playW || 0;
+                if (pW > maxPlayoffW) {
+                    maxPlayoffW = pW;
+                    bestVictim = [opp];
+                } else if (pW === maxPlayoffW) {
+                    bestVictim.push(opp);
+                }
+            });
+            victimList = bestVictim;
+        }
+
+        let victimStr = "-";
+        if (victimList.length === 1) {
+            victimStr = formatNameWithBanner(victimList[0]);
+        } else if (victimList.length > 1) {
+            victimStr = `Many (${victimList.length})`;
+        }
+
+        const ordinal = (n) => {
+            if (n === Infinity || n <= 0) return "-";
+            let s = ["th", "st", "nd", "rd"], v = n % 100;
+            return n + (s[(v - 20) % 10] || s[v] || s[0]);
+        };
+
+        let bestStr = "-";
+        let bestColor = "var(--text-main)";
+
+        if (data.hasWonChamp) {
+            bestStr = "1st";
+            bestColor = "#ffd700";
+        } else if (data.hasLostChamp) {
+            bestStr = "2nd";
+            bestColor = "#c0c0c0";
+        } else if (data.hasWon3rd) {
+            bestStr = "3rd";
+            bestColor = "#cd7f32";
+        } else if (data.hasLost3rd) {
+            bestStr = "4th";
+            bestColor = "var(--text-main)";
+        } else if (data.bestRegRank !== Infinity) {
+            bestStr = ordinal(data.bestRegRank);
+            bestColor = data.bestRegRank === 1 ? "#ffd700" : (data.bestRegRank === 2 ? "#c0c0c0" : (data.bestRegRank === 3 ? "#cd7f32" : "var(--text-main)"));
+        }
+
+        return {
+            team: formatNameWithBanner(team),
+            rawTeam: team,
+            championships: data.championships,
+            seasonsPlayed: data.seasonsPlayed,
+            playoffApps: data.playoffApps,
+            champApps: data.champApps,
+            champSeasons: data.champSeasons.length > 0 ? data.champSeasons.join(', ') : '-',
+            nemesis: nemesisStr,
+            victim: victimStr,
+            bestFinish: `<strong style="color:${bestColor};">${bestStr}</strong>`,
+            worstFinish: `<strong style="color:var(--text-main);">${ordinal(data.worstRank)}</strong>`,
+            status: data.status === 'exiled to Essos' ? '<em>exiled to Essos</em>' : data.status
+        };
+    });
+}
+
+// ===== Live current season -> history views =====
+// The current season counts toward H2H and All-Time Standings as it happens,
+// but only for fully completed weeks, so in-progress games never flip records.
+// Once a season is concluded it lives in pastSeasonDetails and is skipped here.
+const REG_SEASON_WEEKS = 14;
+const FINAL_WEEK = 17;
+
+function getLiveSeason() {
+    const cs = realmData.currentSeason;
+    if (!cs || !cs.year) return null;
+    if (realmData.pastSeasonDetails && realmData.pastSeasonDetails[cs.year]) return null; // already archived
+    return cs;
+}
+
+// Last fully completed week of the live season. null = not known yet (Sleeper still loading).
+function getLiveCompletedWeek(cs) {
+    if (!realmData.sleeperLeagueId) return FINAL_WEEK; // manual entry: trust what the commissioner entered
+    return typeof cs.completedThroughWeek === 'number' ? cs.completedThroughWeek : null;
+}
+
+// Works out the last completed week from Sleeper's NFL state.
+function computeCompletedWeek(nflState, seasonYear, games) {
+    const yr = parseInt(seasonYear);
+    if (nflState && nflState.season) {
+        const stateYr = parseInt(nflState.season);
+        if (stateYr > yr) return FINAL_WEEK;
+        if (stateYr < yr || nflState.season_type === 'pre') return 0;
+        if (nflState.season_type === 'post' || nflState.season_type === 'off') return FINAL_WEEK;
+        return Math.max(0, Math.min(FINAL_WEEK, (parseInt(nflState.week) || 1) - 1));
+    }
+    // Fallback if the state call fails: a week counts once a later week has started scoring.
+    let lastScoredWeek = 0;
+    (games || []).forEach(g => {
+        if ((Number(g.score1) || 0) + (Number(g.score2) || 0) > 0) lastScoredWeek = Math.max(lastScoredWeek, Number(g.week));
+    });
+    return Math.max(0, lastScoredWeek - 1);
+}
+
+function getLiveCompletedGames(cs) {
+    const done = getLiveCompletedWeek(cs);
+    if (!done || !Array.isArray(cs.archivedMatchups)) return [];
+    return cs.archivedMatchups
+        .filter(m => m.team1House !== undefined && Number(m.week) <= done)
+        .map(m => ({ week: Number(m.week), a: m.team1House, b: m.team2House, scoreA: Number(m.score1) || 0, scoreB: Number(m.score2) || 0 }));
+}
+
+// Regular-season rows ({team, w, l, pts, against}) for the live season.
+function getLiveRegularSeasonRows(cs) {
+    if (!realmData.sleeperLeagueId) return cs.standings || [];
+    const rows = {};
+    const row = (t) => rows[t] || (rows[t] = { team: t, w: 0, l: 0, pts: 0, against: 0 });
+    getLiveCompletedGames(cs).forEach(g => {
+        if (g.week > REG_SEASON_WEEKS || !g.a || !g.b) return;
+        const A = row(g.a), B = row(g.b);
+        A.pts += g.scoreA; A.against += g.scoreB;
+        B.pts += g.scoreB; B.against += g.scoreA;
+        if (g.scoreA > g.scoreB) { A.w++; B.l++; }
+        else if (g.scoreB > g.scoreA) { B.w++; A.l++; }
+    });
+    return Object.values(rows);
+}
+
+// Playoff rounds of the live season whose week has finished.
+function getLivePlayoffDetails(cs) {
+    const done = getLiveCompletedWeek(cs) || 0;
+    return {
+        quarterfinals: done >= 15 ? (cs.quarterfinals || []) : [],
+        semifinals: done >= 16 ? (cs.semifinals || []) : [],
+        thirdPlaceGame: done >= 17 ? cs.thirdPlaceGame : null,
+        championship: done >= 17 ? cs.championship : null
+    };
+}
+
+// Small note shown on the H2H and standings pages.
+function getLiveSeasonNote(forH2H) {
+    const cs = getLiveSeason();
+    if (!cs) return '';
+    if (!realmData.sleeperLeagueId) {
+        if (forH2H) return '';
+        const anyGames = (cs.standings || []).some(st => (st.w || 0) + (st.l || 0) > 0);
+        return anyGames ? `Includes the ${cs.year} season to date` : '';
+    }
+    const done = getLiveCompletedWeek(cs);
+    if (done === null) return `Syncing the ${cs.year} season…`;
+    if (done === 0) return '';
+    if (done >= FINAL_WEEK) return `Includes the full ${cs.year} season`;
+    return `Includes the ${cs.year} season through Week ${done}`;
+}
+
+function renderLiveSeasonNotes() {
+    [['standings-live-note', false], ['h2h-live-note', true]].forEach(([id, forH2H]) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const text = getLiveSeasonNote(forH2H);
+        el.innerHTML = text ? `<span class="live-dot"></span>${text}` : '';
+        el.style.display = text ? 'inline-flex' : 'none';
+    });
+}
+
+// Re-draws just the views that include live data (no Sleeper re-fetch).
+function refreshLiveHistoryViews() {
+    renderStandingsTables();
+    renderH2H();
+    renderLiveSeasonNotes();
+}
+
+function calculateRegularSeasonStandings() {
+    let stats = {};
+    if (realmData.standings) {
+        realmData.standings.forEach(row => {
+            let name = row.team.trim();
+            let status = row.status || "active";
+            if (name && status !== 'exiled to Essos') {
+                stats[name] = { wins: 0, losses: 0, pts: 0, against: 0 };
+            }
+        });
+    }
+
+    if (realmData.seasons) {
+        realmData.seasons.forEach(season => {
+            const details = realmData.pastSeasonDetails ? realmData.pastSeasonDetails[season.year] : null;
+            if (!details || !details.standings) return;
+
+            details.standings.forEach(st => {
+                let tName = st.team.trim();
+                let matchedKey = Object.keys(stats).find(k => k.toLowerCase() === tName.toLowerCase());
+                if (matchedKey) {
+                    stats[matchedKey].wins += (st.w || 0);
+                    stats[matchedKey].losses += (st.l || 0);
+                    stats[matchedKey].pts += (st.pts || 0);
+                    stats[matchedKey].against += (st.against || 0);
+                }
+            });
+        });
+    }
+
+    const liveSeason = getLiveSeason();
+    if (liveSeason) {
+        getLiveRegularSeasonRows(liveSeason).forEach(st => {
+            let matchedKey = Object.keys(stats).find(k => k.toLowerCase() === String(st.team || '').trim().toLowerCase());
+            if (matchedKey) {
+                stats[matchedKey].wins += (st.w || 0);
+                stats[matchedKey].losses += (st.l || 0);
+                stats[matchedKey].pts += (Number(st.pts) || 0);
+                stats[matchedKey].against += (Number(st.against) || 0);
+            }
+        });
+    }
+
+    return Object.keys(stats).map(team => {
+        let data = stats[team];
+        let totalGames = data.wins + data.losses;
+        let winPct = totalGames > 0 ? (data.wins / totalGames) : 0;
+        return { 
+            team: formatNameWithBanner(team), 
+            wins: data.wins, 
+            losses: data.losses, 
+            pts: Number(data.pts.toFixed(1)), 
+            against: Number(data.against.toFixed(1)), 
+            winPct 
+        };
+    });
+}
+
+function calculatePlayoffStandings() {
+    let stats = {};
+    if (realmData.standings) {
+        realmData.standings.forEach(row => {
+            let name = row.team.trim();
+            let status = row.status || "active";
+            if (name && status !== 'exiled to Essos') {
+                stats[name] = { wins: 0, losses: 0, pts: 0, against: 0 };
+            }
+        });
+    }
+
+    const processPlayoffs = (details) => {
+        if (!details) return;
+        const addGame = (winnerTeam, loserTeam) => {
+            if (winnerTeam) {
+                let wKey = Object.keys(stats).find(k => k.toLowerCase() === winnerTeam.trim().toLowerCase());
+                if (wKey) stats[wKey].wins += 1;
+            }
+            if (loserTeam) {
+                let lKey = Object.keys(stats).find(k => k.toLowerCase() === loserTeam.trim().toLowerCase());
+                if (lKey) stats[lKey].losses += 1;
+            }
+        };
+
+        if (details.quarterfinals) details.quarterfinals.forEach(qf => { if (qf.winner === 1 || qf.winner === 2) addGame(qf.winner === 2 ? qf.t2 : qf.t1, qf.winner === 2 ? qf.t1 : qf.t2); });
+        if (details.semifinals) details.semifinals.forEach(sf => { if (sf.winner === 1 || sf.winner === 2) addGame(sf.winner === 2 ? sf.t2 : sf.t1, sf.winner === 2 ? sf.t1 : sf.t2); });
+        if (details.thirdPlaceGame && (details.thirdPlaceGame.winner === 1 || details.thirdPlaceGame.winner === 2)) addGame(details.thirdPlaceGame.winner === 2 ? details.thirdPlaceGame.t2 : details.thirdPlaceGame.t1, details.thirdPlaceGame.winner === 2 ? details.thirdPlaceGame.t1 : details.thirdPlaceGame.t2);
+        if (details.championship && (details.championship.winner === 1 || details.championship.winner === 2)) addGame(details.championship.winner === 2 ? details.championship.t2 : details.championship.t1, details.championship.winner === 2 ? details.championship.t1 : details.championship.t2);
+    };
+
+    if (realmData.seasons) {
+        realmData.seasons.forEach(season => {
+            const details = realmData.pastSeasonDetails ? realmData.pastSeasonDetails[season.year] : null;
+            processPlayoffs(details);
+        });
+    }
+
+    const liveSeason = getLiveSeason();
+    if (liveSeason) processPlayoffs(getLivePlayoffDetails(liveSeason));
+
+    return Object.keys(stats).map(team => {
+        let data = stats[team];
+        let totalGames = data.wins + data.losses;
+        let winPct = totalGames > 0 ? (data.wins / totalGames) : 0;
+        return { 
+            team: formatNameWithBanner(team), 
+            wins: data.wins, 
+            losses: data.losses, 
+            pts: data.pts, 
+            against: data.against, 
+            winPct 
+        };
+    });
+}
+
+function calculateAllTimeStandings() {
+    let reg = calculateRegularSeasonStandings();
+    let play = calculatePlayoffStandings();
+    let combined = {};
+
+    reg.forEach(r => { combined[r.team] = { team: r.team, wins: r.wins, losses: r.losses, pts: r.pts, against: r.against }; });
+    play.forEach(p => {
+        if (!combined[p.team]) combined[p.team] = { team: p.team, wins: 0, losses: 0, pts: 0, against: 0 };
+        combined[p.team].wins += p.wins;
+        combined[p.team].losses += p.losses;
+        combined[p.team].pts += p.pts;
+        combined[p.team].against += p.against;
+    });
+
+    return Object.keys(combined).map(t => {
+        let data = combined[t];
+        let totalGames = data.wins + data.losses;
+        let winPct = totalGames > 0 ? (data.wins / totalGames) : 0;
+        return { 
+            team: data.team, 
+            wins: data.wins, 
+            losses: data.losses, 
+            pts: Number(data.pts.toFixed(1)), 
+            against: Number(data.against.toFixed(1)), 
+            winPct 
+        };
+    });
+}
+
+function sortTeamsTable(column) {
+    if (teamSortColumn === column) teamSortDirection = teamSortDirection === 'asc' ? 'desc' : 'asc';
+    else { teamSortColumn = column; teamSortDirection = 'asc'; }
+    renderData();
+}
+
+function sortStandingsTable(tableType, column) {
+    let state = standingsSortState[tableType];
+    if (state.column === column) state.direction = state.direction === 'asc' ? 'desc' : 'asc';
+    else { state.column = column; state.direction = column === 'winPct' || column === 'wins' || column === 'pts' ? 'desc' : 'asc'; }
+    renderStandingsTables();
+}
+
+function calculateRankings() {
+    let stats = {};
+    if (realmData.standings) {
+        realmData.standings.forEach(row => {
+            let name = row.team.trim();
+            if (name) stats[name] = { firsts: 0, seconds: 0, thirds: 0, lasts: 0, playoffApps: 0, bestRecordReg: 0, mostPtsReg: 0 };
+        });
+    }
+
+    if (realmData.seasons) {
+        realmData.seasons.forEach(season => {
+            const details = realmData.pastSeasonDetails ? realmData.pastSeasonDetails[season.year] : null;
+            if (!details) return;
+
+            if (details.championship) {
+                const champWinnerTeam = details.championship.winner === 2 ? details.championship.t2 : details.championship.t1;
+                let matchedC = Object.keys(stats).find(k => k.toLowerCase() === champWinnerTeam.toLowerCase()) || champWinnerTeam;
+                if (matchedC && stats[matchedC]) stats[matchedC].firsts += 1;
+
+                const champLoserTeam = details.championship.winner === 2 ? details.championship.t1 : details.championship.t2;
+                let matchedR = Object.keys(stats).find(k => k.toLowerCase() === champLoserTeam.toLowerCase()) || champLoserTeam;
+                if (matchedR && stats[matchedR]) stats[matchedR].seconds += 1;
+            }
+
+            if (details.thirdPlaceGame) {
+                const tpWinnerTeam = details.thirdPlaceGame.winner === 2 ? details.thirdPlaceGame.t2 : details.thirdPlaceGame.t1;
+                let matchedTP = Object.keys(stats).find(k => k.toLowerCase() === tpWinnerTeam.toLowerCase()) || tpWinnerTeam;
+                if (matchedTP && stats[matchedTP]) stats[matchedTP].thirds += 1;
+            }
+
+            if (details.standings && details.standings.length > 0) {
+                const lastTeamObj = details.standings[details.standings.length - 1];
+                if (lastTeamObj) {
+                    let matchedS = Object.keys(stats).find(k => k.toLowerCase() === lastTeamObj.team.toLowerCase()) || lastTeamObj.team;
+                    if (matchedS && stats[matchedS]) stats[matchedS].lasts += 1;
+                }
+
+                let bestW = details.standings[0].w;
+                let topTeamObj = details.standings.find(st => st.w === bestW);
+                if (topTeamObj) {
+                    let matchedBR = Object.keys(stats).find(k => k.toLowerCase() === topTeamObj.team.toLowerCase());
+                    if (matchedBR && stats[matchedBR]) stats[matchedBR].bestRecordReg += 1;
+                }
+
+                let maxPts = -1;
+                details.standings.forEach(st => { if ((st.pts || 0) > maxPts) maxPts = st.pts || 0; });
+                if (maxPts > 0) {
+                    details.standings.filter(st => (st.pts || 0) === maxPts).forEach(st => {
+                        let matchedMP = Object.keys(stats).find(k => k.toLowerCase() === st.team.toLowerCase());
+                        if (matchedMP && stats[matchedMP]) stats[matchedMP].mostPtsReg += 1;
+                    });
+                }
+            }
+
+            let playoffTeams = new Set();
+            if (details.byes) details.byes.forEach(b => { if (b.team) playoffTeams.add(b.team.trim()); });
+            if (details.quarterfinals) details.quarterfinals.forEach(q => { if (q.t1) playoffTeams.add(q.t1.trim()); if (q.t2) playoffTeams.add(q.t2.trim()); });
+            if (details.semifinals) details.semifinals.forEach(sf => { if (sf.t1) playoffTeams.add(sf.t1.trim()); if (sf.t2) playoffTeams.add(sf.t2.trim()); });
+
+            playoffTeams.forEach(ptName => {
+                let matchedKey = Object.keys(stats).find(k => k.toLowerCase() === ptName.toLowerCase());
+                if (matchedKey && stats[matchedKey]) stats[matchedKey].playoffApps += 1;
+            });
+        });
+    }
+
+    let arr = Object.keys(stats).map(team => {
+        let data = stats[team];
+        let pts = (data.firsts * 5) + (data.seconds * 2) + (data.thirds * 1.5) + (data.playoffApps * 0.5) + (data.bestRecordReg * 1) + (data.mostPtsReg * 1) + (data.lasts * -1);
+        return { team: formatNameWithBanner(team), firsts: data.firsts, seconds: data.seconds, thirds: data.thirds, lasts: data.lasts, pts };
+    });
+
+    arr.sort((a, b) => b.pts - a.pts);
+
+    let rankedArr = [];
+    let currentRank = 1;
+    for (let i = 0; i < arr.length; i++) {
+        if (i > 0 && arr[i].pts === arr[i - 1].pts) {
+            let prevRankNum = rankedArr[i - 1].rankNum;
+            rankedArr.push({ ...arr[i], rankNum: prevRankNum, displayRank: `${prevRankNum} (Tie)` });
+            if (!rankedArr[i - 1].displayRank.includes("(Tie)")) rankedArr[i - 1].displayRank = `${prevRankNum} (Tie)`;
+        } else {
+            currentRank = i + 1;
+            rankedArr.push({ ...arr[i], rankNum: currentRank, displayRank: `${currentRank}` });
+        }
+    }
+
+    return rankedArr;
+}
+
+function calculateAccolades() {
+    let records = {
+        "Iron Throne: Most championships": { val: -1, teams: [] },
+        "Running Up: Most 2nds": { val: -1, teams: [] },
+        "3rd place finishes": { val: -1, teams: [] },
+        "Most championship appearances": { val: -1, teams: [] },
+        "Most playoff appearances": { val: -1, teams: [] },
+        "Reek: last finishes": { val: -1, teams: [] },
+        "Most Reg Season Wins": { val: -1, teams: [] },
+        "Most Reg Season losses": { val: -1, teams: [] },
+        "Most Playoff Wins": { val: -1, teams: [] },
+        "Most Playoff losses": { val: -1, teams: [] },
+        "Most seasons above .500": { val: -1, teams: [] },
+        "Most seasons below .500": { val: -1, teams: [] },
+        "Most first round byes earned": { val: -1, teams: [] },
+        "Most seasons with best record": { val: -1, teams: [] },
+        "Most seasons with most points": { val: -1, teams: [] },
+        "Most top 3 scoring seasons": { val: -1, teams: [] },
+        "Most bottom 3 scoring seasons": { val: -1, teams: [] },
+        "Most seasons missing playoffs": { val: -1, teams: [] },
+        "Consecutive winning seasons": { val: -1, teams: [] },
+        "Consecutive losing seasons": { val: -1, teams: [] },
+        "Consecutive playoff appearances": { val: -1, teams: [] },
+        "Consecutive championship appearances": { val: -1, teams: [] },
+        "Longest playoff drought": { val: -1, teams: [] },
+        "Highest average career points": { val: -1, teams: [] },
+        "Lowest average career points": { val: Infinity, teams: [] },
+
+        "Most Points in a Season": { val: -1, teams: [] },
+        "Least Points in a Season": { val: Infinity, teams: [] },
+        "Best single season record": { val: -1, teams: [] },
+        "Worst single season record": { val: Infinity, teams: [] },
+        "Luckiest: Lowest Points Against": { val: Infinity, teams: [] },
+        "Highest differential": { val: -Infinity, teams: [] },
+        "Just Got In: Lowest Differential with Playoff App.": { val: Infinity, teams: [] },
+        "Just Knocked Out: Highest Differential without Playoff App.": { val: -Infinity, teams: [] },
+        "Most improved season": { val: -Infinity, teams: [] },
+        "Biggest Overachiever": { val: -Infinity, teams: [] },
+        "Biggest Underachiever": { val: Infinity, teams: [] }
+    };
+
+    let teamStats = {};
+    if (realmData.standings) {
+        realmData.standings.forEach(row => {
+            let name = row.team.trim();
+            if (name) {
+                teamStats[name] = { 
+                    firsts: 0, seconds: 0, thirds: 0, champApps: 0, playoffApps: 0, 
+                    lasts: 0, regWins: 0, regLosses: 0, playWins: 0, playLosses: 0,
+                    above500: 0, below500: 0, byes: 0, bestRecords: 0, mostPtsSeasons: 0,
+                    top3Pts: 0, bottom3Pts: 0, missedPlayoffs: 0, totalPts: 0, seasonsPlayed: 0
+                };
+            }
+        });
+    }
+
+    let seasonHistories = {};
+
+    if (realmData.seasons) {
+        realmData.seasons.forEach(season => {
+            const details = realmData.pastSeasonDetails ? realmData.pastSeasonDetails[season.year] : null;
+            if (!details) return;
+
+            let playoffTeams = new Set();
+            if (details.byes) details.byes.forEach(b => { if (b.team) playoffTeams.add(b.team.trim().toLowerCase()); });
+            if (details.quarterfinals) details.quarterfinals.forEach(q => { if (q.t1) playoffTeams.add(q.t1.trim().toLowerCase()); if (q.t2) playoffTeams.add(q.t2.trim().toLowerCase()); });
+            if (details.semifinals) details.semifinals.forEach(sf => { if (sf.t1) playoffTeams.add(sf.t1.trim().toLowerCase()); if (sf.t2) playoffTeams.add(sf.t2.trim().toLowerCase()); });
+
+            let champTeams = new Set();
+            if (details.championship) {
+                if (details.championship.t1) champTeams.add(details.championship.t1.trim().toLowerCase());
+                if (details.championship.t2) champTeams.add(details.championship.t2.trim().toLowerCase());
+            }
+
+            if (details.standings && details.standings.length > 0) {
+                let ptsSorted = [...details.standings].sort((a, b) => (b.pts || 0) - (a.pts || 0));
+                let maxSeasonPts = ptsSorted[0] ? ptsSorted[0].pts : -1;
+
+                details.standings.forEach((st, idx) => {
+                    let tName = st.team.trim();
+                    let pts = st.pts || 0;
+                    let against = st.against || 0;
+                    let diff = pts - against;
+                    let w = st.w || 0;
+                    let l = st.l || 0;
+                    let isPlayoff = playoffTeams.has(tName.toLowerCase());
+                    let isChamp = champTeams.has(tName.toLowerCase());
+
+                    if (!teamStats[tName]) {
+                        teamStats[tName] = { 
+                            firsts: 0, seconds: 0, thirds: 0, champApps: 0, playoffApps: 0, 
+                            lasts: 0, regWins: 0, regLosses: 0, playWins: 0, playLosses: 0,
+                            above500: 0, below500: 0, byes: 0, bestRecords: 0, mostPtsSeasons: 0,
+                            top3Pts: 0, bottom3Pts: 0, missedPlayoffs: 0, totalPts: 0, seasonsPlayed: 0
+                        };
+                    }
+
+                    teamStats[tName].regWins += w;
+                    teamStats[tName].regLosses += l;
+                    teamStats[tName].totalPts += pts;
+                    teamStats[tName].seasonsPlayed += 1;
+
+                    if (w > l) teamStats[tName].above500 += 1;
+                    if (l > w) teamStats[tName].below500 += 1;
+                    if (idx === 0 || idx === 1) teamStats[tName].byes += 1;
+                    if (idx === 0) teamStats[tName].bestRecords += 1;
+                    if (pts === maxSeasonPts) teamStats[tName].mostPtsSeasons += 1;
+
+                    let ptsRank = ptsSorted.findIndex(p => p.team.trim().toLowerCase() === tName.toLowerCase()) + 1;
+                    let standingRank = idx + 1;
+                    if (ptsRank <= 3) teamStats[tName].top3Pts += 1;
+                    if (ptsRank >= details.standings.length - 2) teamStats[tName].bottom3Pts += 1;
+                    if (!isPlayoff) teamStats[tName].missedPlayoffs += 1;
+                    if (idx === details.standings.length - 1) teamStats[tName].lasts += 1;
+
+                    if (!seasonHistories[tName]) seasonHistories[tName] = [];
+                    seasonHistories[tName].push({
+                        year: parseInt(season.year), w, l, pts, against, diff, rank: standingRank, ptsRank, isPlayoff, isChamp
+                    });
+
+                    let pKey = "Most Points in a Season";
+                    if (pts > (records[pKey].rawVal !== undefined ? records[pKey].rawVal : -1)) {
+                        records[pKey].val = `${pts} (${season.year})`; records[pKey].rawVal = pts; records[pKey].teams = [tName];
+                    } else if (pts === records[pKey].rawVal) records[pKey].teams.push(tName);
+
+                    let lPtsKey = "Least Points in a Season";
+                    if (pts < (records[lPtsKey].rawVal !== undefined ? records[lPtsKey].rawVal : Infinity)) {
+                        records[lPtsKey].val = `${pts} (${season.year})`; records[lPtsKey].rawVal = pts; records[lPtsKey].teams = [tName];
+                    } else if (pts === records[lPtsKey].rawVal) records[lPtsKey].teams.push(tName);
+
+                    let winPct = (w + l) > 0 ? (w / (w + l)) : 0;
+                    let recKey = "Best single season record";
+                    if (winPct > (records[recKey].rawVal !== undefined ? records[recKey].rawVal : -1)) {
+                        records[recKey].val = `${w}-${l} (${season.year})`; records[recKey].rawVal = winPct; records[recKey].teams = [tName];
+                    } else if (winPct === records[recKey].rawVal) records[recKey].teams.push(tName);
+
+                    let worstRecKey = "Worst single season record";
+                    if (winPct < (records[worstRecKey].rawVal !== undefined ? records[worstRecKey].rawVal : Infinity)) {
+                        records[worstRecKey].val = `${w}-${l} (${season.year})`; records[worstRecKey].rawVal = winPct; records[worstRecKey].teams = [tName];
+                    } else if (winPct === records[worstRecKey].rawVal) records[worstRecKey].teams.push(tName);
+
+                    let luckKey = "Luckiest: Lowest Points Against";
+                    if (against > 0 && against < (records[luckKey].rawVal !== undefined ? records[luckKey].rawVal : Infinity)) {
+                        records[luckKey].val = `${against} PA (${season.year})`; records[luckKey].rawVal = against; records[luckKey].teams = [tName];
+                    } else if (against > 0 && against === records[luckKey].rawVal) records[luckKey].teams.push(tName);
+
+                    let diffKey = "Highest differential";
+                    if (diff > (records[diffKey].rawVal !== undefined ? records[diffKey].rawVal : -Infinity)) {
+                        records[diffKey].val = `${diff > 0 ? '+' : ''}${diff.toFixed(1)} (${season.year})`; records[diffKey].rawVal = diff; records[diffKey].teams = [tName];
+                    } else if (records[diffKey].rawVal !== undefined && Math.abs(diff - records[diffKey].rawVal) < 0.01) records[diffKey].teams.push(tName);
+
+                    let inKey = "Just Got In: Lowest Differential with Playoff App.";
+                    if (isPlayoff) {
+                        if (diff < (records[inKey].rawVal !== undefined ? records[inKey].rawVal : Infinity)) {
+                            records[inKey].val = `${diff > 0 ? '+' : ''}${diff.toFixed(1)} (${season.year})`; records[inKey].rawVal = diff; records[inKey].teams = [tName];
+                        } else if (records[inKey].rawVal !== undefined && Math.abs(diff - records[inKey].rawVal) < 0.01) records[inKey].teams.push(tName);
+                    }
+
+                    let outKey = "Just Knocked Out: Highest Differential without Playoff App.";
+                    if (!isPlayoff) {
+                        if (diff > (records[outKey].rawVal !== undefined ? records[outKey].rawVal : -Infinity)) {
+                            records[outKey].val = `${diff > 0 ? '+' : ''}${diff.toFixed(1)} (${season.year})`; records[outKey].rawVal = diff; records[outKey].teams = [tName];
+                        } else if (records[outKey].rawVal !== undefined && Math.abs(diff - records[outKey].rawVal) < 0.01) records[outKey].teams.push(tName);
+                    }
+
+                    let overVal = ptsRank - standingRank;
+                    let overKey = "Biggest Overachiever";
+                    if (overVal > (records[overKey].rawVal !== undefined ? records[overKey].rawVal : -Infinity)) {
+                        records[overKey].val = `+${overVal} Ranks (${season.year})`; records[overKey].rawVal = overVal; records[overKey].teams = [tName];
+                    } else if (records[overKey].rawVal !== undefined && overVal === records[overKey].rawVal) records[overKey].teams.push(tName);
+
+                    let underVal = ptsRank - standingRank;
+                    let underKey = "Biggest Underachiever";
+                    if (underVal < (records[underKey].rawVal !== undefined ? records[underKey].rawVal : Infinity)) {
+                        records[underKey].val = `${underVal} Ranks (${season.year})`; records[underKey].rawVal = underVal; records[underKey].teams = [tName];
+                    } else if (records[underKey].rawVal !== undefined && underVal === records[underKey].rawVal) records[underKey].teams.push(tName);
+                });
+            }
+
+            if (details.championship) {
+                let c1 = details.championship.t1 ? details.championship.t1.trim() : "";
+                let c2 = details.championship.t2 ? details.championship.t2.trim() : "";
+                let winnerNum = details.championship.winner;
+
+                const findMatchingTeamKey = (name) => {
+                    if (!name) return null;
+                    let cleanName = name.toLowerCase();
+                    return Object.keys(teamStats).find(k => k.toLowerCase() === cleanName || cleanName.includes(k.toLowerCase()) || k.toLowerCase().includes(cleanName));
+                };
+
+                let matchedC1 = findMatchingTeamKey(c1);
+                let matchedC2 = findMatchingTeamKey(c2);
+
+                if (winnerNum === 1 || winnerNum === 2) {
+                    let champKey = winnerNum === 2 ? matchedC2 : matchedC1;
+                    let runnerKey = winnerNum === 2 ? matchedC1 : matchedC2;
+                    if (champKey && teamStats[champKey]) teamStats[champKey].firsts += 1;
+                    if (runnerKey && teamStats[runnerKey]) teamStats[runnerKey].seconds += 1;
+                }
+                [matchedC1, matchedC2].forEach(key => {
+                    if (key && teamStats[key]) teamStats[key].champApps += 1;
+                });
+            }
+
+            if (details.thirdPlaceGame) {
+                let tpWinner = details.thirdPlaceGame.winner === 2 ? details.thirdPlaceGame.t2 : details.thirdPlaceGame.t1;
+                if (tpWinner && teamStats[tpWinner]) teamStats[tpWinner].thirds += 1;
+            }
+
+            playoffTeams.forEach(ptName => {
+                let matchedKey = Object.keys(teamStats).find(k => k.toLowerCase() === ptName.toLowerCase());
+                if (matchedKey && teamStats[matchedKey]) teamStats[matchedKey].playoffApps += 1;
+            });
+
+            const processPlayoffGame = (game) => {
+                if (!game || (game.winner !== 1 && game.winner !== 2)) return;
+                let wTeam = game.winner === 2 ? game.t2 : game.t1;
+                let lTeam = game.winner === 2 ? game.t1 : game.t2;
+                if (wTeam && teamStats[wTeam]) teamStats[wTeam].playWins += 1;
+                if (lTeam && teamStats[lTeam]) teamStats[lTeam].playLosses += 1;
+            };
+
+            if (details.quarterfinals) details.quarterfinals.forEach(processPlayoffGame);
+            if (details.semifinals) details.semifinals.forEach(processPlayoffGame);
+            if (details.thirdPlaceGame) processPlayoffGame(details.thirdPlaceGame);
+            if (details.championship) processPlayoffGame(details.championship);
+        });
+    }
+
+    Object.keys(seasonHistories).forEach(tName => {
+        let hList = seasonHistories[tName].sort((a, b) => a.year - b.year);
+        let maxWinStreak = 0, currWinStreak = 0;
+        let maxLoseStreak = 0, currLoseStreak = 0;
+        let maxPlayoffStreak = 0, currPlayoffStreak = 0;
+        let maxDroughtStreak = 0, currDroughtStreak = 0;
+        let maxChampStreak = 0, currChampStreak = 0;
+
+        for (let i = 0; i < hList.length; i++) {
+            let s = hList[i];
+            if (s.w > s.l) { currWinStreak++; maxWinStreak = Math.max(maxWinStreak, currWinStreak); } else { currWinStreak = 0; }
+            if (s.l > s.w) { currLoseStreak++; maxLoseStreak = Math.max(maxLoseStreak, currLoseStreak); } else { currLoseStreak = 0; }
+
+            if (s.isPlayoff) { currPlayoffStreak++; maxPlayoffStreak = Math.max(maxPlayoffStreak, currPlayoffStreak); currDroughtStreak = 0; } 
+            else { currDroughtStreak++; maxDroughtStreak = Math.max(maxDroughtStreak, currDroughtStreak); currPlayoffStreak = 0; }
+
+            if (s.isChamp) { currChampStreak++; maxChampStreak = Math.max(maxChampStreak, currChampStreak); } else { currChampStreak = 0; }
+
+            if (i > 0 && hList[i - 1].year === s.year - 1) {
+                let jump = hList[i - 1].rank - s.rank;
+                let impKey = "Most improved season";
+                if (jump > (records[impKey].rawVal !== undefined ? records[impKey].rawVal : -Infinity)) {
+                    records[impKey].val = `+${jump} Ranks (${s.year})`; records[impKey].rawVal = jump; records[impKey].teams = [tName];
+                } else if (records[impKey].rawVal !== undefined && jump === records[impKey].rawVal && jump > 0) {
+                    records[impKey].teams.push(tName);
+                }
+            }
+        }
+
+        teamStats[tName].consecWinning = maxWinStreak;
+        teamStats[tName].consecLosing = maxLoseStreak;
+        teamStats[tName].consecPlayoffs = maxPlayoffStreak;
+        teamStats[tName].consecDrought = maxDroughtStreak;
+        teamStats[tName].consecChampApps = maxChampStreak;
+    });
+
+    Object.keys(teamStats).forEach(tName => {
+        let ts = teamStats[tName];
+        const checkMax = (key, val) => {
+            if (val > records[key].val) { records[key].val = val; records[key].teams = [tName]; }
+            else if (val === records[key].val && val > 0) { records[key].teams.push(tName); }
+        };
+
+        checkMax("Iron Throne: Most championships", ts.firsts);
+        checkMax("Running Up: Most 2nds", ts.seconds);
+        checkMax("3rd place finishes", ts.thirds);
+        checkMax("Most championship appearances", ts.champApps);
+        checkMax("Most playoff appearances", ts.playoffApps);
+        checkMax("Reek: last finishes", ts.lasts);
+        checkMax("Most Reg Season Wins", ts.regWins);
+        checkMax("Most Reg Season losses", ts.regLosses);
+        checkMax("Most Playoff Wins", ts.playWins);
+        checkMax("Most Playoff losses", ts.playLosses);
+        checkMax("Most seasons above .500", ts.above500);
+        checkMax("Most seasons below .500", ts.below500);
+        checkMax("Most first round byes earned", ts.byes);
+        checkMax("Most seasons with best record", ts.bestRecords);
+        checkMax("Most seasons with most points", ts.mostPtsSeasons);
+        checkMax("Most top 3 scoring seasons", ts.top3Pts);
+        checkMax("Most bottom 3 scoring seasons", ts.bottom3Pts);
+        checkMax("Most seasons missing playoffs", ts.missedPlayoffs);
+        checkMax("Consecutive winning seasons", ts.consecWinning);
+        checkMax("Consecutive losing seasons", ts.consecLosing);
+        checkMax("Consecutive playoff appearances", ts.consecPlayoffs);
+        checkMax("Consecutive championship appearances", ts.consecChampApps);
+        checkMax("Longest playoff drought", ts.consecDrought);
+
+        if (ts.seasonsPlayed > 0) {
+            let avgPts = (ts.totalPts / ts.seasonsPlayed).toFixed(1);
+            let hAvgKey = "Highest average career points";
+            if (avgPts > (records[hAvgKey].rawVal !== undefined ? records[hAvgKey].rawVal : -1)) {
+                records[hAvgKey].val = `${avgPts} pts/yr`; records[hAvgKey].rawVal = avgPts; records[hAvgKey].teams = [tName];
+            } else if (records[hAvgKey].rawVal !== undefined && avgPts === records[hAvgKey].rawVal) records[hAvgKey].teams.push(tName);
+
+            let lAvgKey = "Lowest average career points";
+            if (avgPts < (records[lAvgKey].rawVal !== undefined ? records[lAvgKey].rawVal : Infinity)) {
+                records[lAvgKey].val = `${avgPts} pts/yr`; records[lAvgKey].rawVal = avgPts; records[lAvgKey].teams = [tName];
+            } else if (records[lAvgKey].rawVal !== undefined && avgPts === records[lAvgKey].rawVal) records[lAvgKey].teams.push(tName);
+        }
+    });
+
+    return records;
+}
+
+function renderAccolades() {
+    let acc = calculateAccolades();
+    let careerBody = document.getElementById('career-accolades-body');
+    let singleBody = document.getElementById('singleseason-accolades-body');
+    if (!careerBody || !singleBody) return;
+
+    let careerHtml = '';
+    let singleHtml = '';
+
+    for (let title in acc) {
+        let data = acc[title];
+        let formattedTeams = data.teams.length > 0 ? data.teams.map(t => formatNameWithBanner(t)).join(', ') : '-';
+        let valDisplay = data.val === -1 || data.val === Infinity || data.val === -Infinity ? '-' : data.val;
+        
+        let rowHtml = `
+            <tr>
+                <td><strong>${title}</strong></td>
+                <td>${formattedTeams}</td>
+                <td><strong style="color:var(--border-gold);">${valDisplay}</strong></td>
+            </tr>
+        `;
+
+        if (typeof data.val === 'string' && data.val.includes('(') && data.val.includes(')')) {
+            singleHtml += rowHtml;
+        } else {
+            careerHtml += rowHtml;
+        }
+    }
+
+    careerBody.innerHTML = careerHtml;
+    singleBody.innerHTML = singleHtml;
+}
+
+async function addSeason() {
+    sortDataNewestToOldest();
+    const newestYear = realmData.seasons && realmData.seasons.length > 0 ? (parseInt(realmData.seasons[0].year) + 1).toString() : "2026";
+    if (!realmData.seasons) realmData.seasons = [];
+    realmData.seasons.unshift({ year: newestYear });
+    if (!realmData.pastSeasonDetails) realmData.pastSeasonDetails = {};
+    if (!realmData.pastSeasonDetails[newestYear]) {
+        realmData.pastSeasonDetails[newestYear] = JSON.parse(JSON.stringify(standardSeasonTemplate));
+    }
+    await saveRealmData(realmData);
+    renderData();
+    switchPage(`past-season-${newestYear}`);
+}
+
+async function addTeamRow() {
+    if (!realmData.standings) realmData.standings = [];
+    realmData.standings.push({ team: "", status: "active" });
+    await saveRealmData(realmData);
+    renderTeamsForm();
+}
+
+async function removeTeamRow(index) {
+    realmData.standings.splice(index, 1);
+    await saveRealmData(realmData);
+    renderTeamsForm();
+}
+
+function renderTeamsForm() {
+    const container = document.getElementById('teams-form-rows');
+    if (!container || !realmData.standings) return;
+    container.innerHTML = realmData.standings.map((row, index) => {
+        const currentStatus = row.status || "active";
+        return `
+            <div class="edit-row">
+                <div>
+                    <label>House / Owner</label>
+                    <input type="text" value="${row.team || ''}" data-t-index="${index}" data-t-field="team" placeholder="House Name">
+                </div>
+                <div>
+                    <label>Status</label>
+                    <select data-t-index="${index}" data-t-field="status">
+                        <option value="active" ${currentStatus === 'active' ? 'selected' : ''}>active</option>
+                        <option value="exiled to Essos" ${currentStatus === 'exiled to Essos' ? 'selected' : ''}>exiled to Essos</option>
+                    </select>
+                </div>
+                <div>
+                    <button class="action-btn danger-btn" onclick="removeTeamRow(${index})" style="margin-top:1.2rem;">X</button>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+async function saveTeamsForm() {
+    const rows = document.querySelectorAll('#teams-form-rows .edit-row');
+    rows.forEach((r, index) => {
+        const teamInput = r.querySelector('[data-t-field="team"]');
+        const statusSelect = r.querySelector('[data-t-field="status"]');
+        if (realmData.standings[index]) {
+            realmData.standings[index].team = teamInput.value.trim();
+            realmData.standings[index].status = statusSelect.value;
+        }
+    });
+    await saveRealmData(realmData);
+    editModes.teams = false;
+    renderData();
+}
+
+function renderCurrentSeasonForm() {
+    let cs = realmData.currentSeason;
+    let container = document.getElementById('current-form-content');
+    if (!container || !cs) return;
+
+    container.innerHTML = `
+        <div class="edit-row" style="grid-template-columns: 1fr 1fr; gap: 2rem; background: transparent; border: none; padding: 0; margin-bottom: 0;">
+            <div>
+                <label style="font-family:'Cinzel',serif; color:var(--border-gold); display:block; margin-bottom:0.3rem;">Season Year</label>
+                <input type="text" id="cs-year-input" value="${cs.year || '2026'}" class="current-season-input">
+            </div>
+            <div>
+                <label style="font-family:'Cinzel',serif; color:var(--border-gold); display:block; margin-bottom:0.3rem;">Sleeper League ID</label>
+                <input type="text" id="input-sleeper-league-id" value="${realmData.sleeperLeagueId || ''}" placeholder="e.g. 104529384758693" class="current-season-input">
+            </div>
+        </div>
+    `;
+}
+
+async function addCurrentSeasonTeamRow() {
+    if (!realmData.currentSeason.standings) realmData.currentSeason.standings = [];
+    realmData.currentSeason.standings.push({ team: "", owner: "", w: 0, l: 0, pts: 0, against: 0 });
+    await saveRealmData(realmData);
+    renderCurrentSeasonForm();
+}
+
+async function saveCurrentSeasonForm() {
+    let cs = realmData.currentSeason;
+    cs.year = document.getElementById('cs-year-input').value.trim() || "2026";
+
+    let oldLeagueId = realmData.sleeperLeagueId;
+    let newLeagueId = document.getElementById('input-sleeper-league-id').value.trim();
+    realmData.sleeperLeagueId = newLeagueId;
+
+    // Instantly clear current season standings stats if ID is removed
+    if (!newLeagueId) {
+        if (realmData.currentSeason && realmData.currentSeason.standings) {
+            realmData.currentSeason.standings.forEach(st => {
+                st.owner = "";
+                st.w = 0;
+                st.l = 0;
+                st.pts = 0;
+                st.against = 0;
+            });
+        }
+        realmData.currentSeason.archivedMatchups = [];
+    }
+
+    syncBracketData(cs);
+    await saveRealmData(realmData);
+    editModes.currentSeason = false;
+    
+    // Re-fetch data if the ID changed
+    if (newLeagueId && newLeagueId !== oldLeagueId) {
+        await updateCurrentSeasonFromSleeper();
+    }
+
+    renderData();
+    loadSleeperMatchups();
+}
+
+function syncBracketData(details) {
+    if (!details || !details.standings || details.standings.length < 6) return;
+
+    if (!details.quarterfinals) details.quarterfinals = [];
+    if (!details.semifinals) details.semifinals = [];
+
+    details.byes = [{ team: details.standings[0].team }, { team: details.standings[1].team }];
+
+    if (!details.quarterfinals || details.quarterfinals.length < 2 || !details.quarterfinals[0].t1) {
+        details.quarterfinals = [
+            { t1: details.standings[2].team, t2: details.standings[5].team, winner: 0 },
+            { t1: details.standings[3].team, t2: details.standings[4].team, winner: 0 }
+        ];
+    } else {
+        details.quarterfinals[0].t1 = details.standings[2].team;
+        details.quarterfinals[0].t2 = details.standings[5].team;
+        details.quarterfinals[1].t1 = details.standings[3].team;
+        details.quarterfinals[1].t2 = details.standings[4].team;
+    }
+
+    let yr = details.year || (realmData.seasons && realmData.seasons.find(s => realmData.pastSeasonDetails[s.year] === details)?.year);
+    let rd1Week = yr === "2020" ? 14 : 15;
+    let semisWeek = yr === "2020" ? 15 : 16;
+    let champWeek = yr === "2020" ? 16 : 17;
+
+    const resolveMatchupData = (t1, t2, weekNum) => {
+        let target1 = (t1 || "").trim().toLowerCase();
+        let target2 = (t2 || "").trim().toLowerCase();
+        
+        if (!target1 || !target2 || target1 === 'tbd' || target2 === 'tbd') {
+            return { winner: 0, score1: undefined, score2: undefined };
+        }
+
+        let dataset = details.archivedMatchups;
+        if (!dataset || dataset.length === 0) {
+            const builtIn = getHistoricalMatchups(yr);
+            if (builtIn) dataset = builtIn;
+        }
+
+        if (!dataset || !Array.isArray(dataset)) return { winner: 0, score1: undefined, score2: undefined };
+
+        let weekMatches = dataset.filter(m => String(m.week) === String(weekNum));
+        let matchupPairs = {};
+        
+        weekMatches.forEach(m => {
+            let mId = m.matchup_id || `${m.roster_id || m.owner}`;
+            if (!matchupPairs[mId]) matchupPairs[mId] = [];
+            matchupPairs[mId].push(m);
+        });
+
+        for (let mId in matchupPairs) {
+            let pair = matchupPairs[mId];
+            if (pair.length >= 2) {
+                let p0House = (pair[0].houseName || pair[0].team1House || pair[0].owner || "").trim().toLowerCase();
+                let p1House = (pair[1].houseName || pair[1].team2House || pair[1].opponentOwner || "").trim().toLowerCase();
+
+                let match0T1 = p0House.includes(target1) || target1.includes(p0House);
+                let match1T2 = p1House.includes(target2) || target2.includes(p1House);
+                let match0T2 = p0House.includes(target2) || target2.includes(p0House);
+                let match1T1 = p1House.includes(target1) || target1.includes(p1House);
+
+                if ((match0T1 && match1T2) || (match0T2 && match1T1)) {
+                    let objA = pair[0];
+                    let objB = pair[1];
+                    let aHouse = (objA.houseName || objA.team1House || objA.owner || "").trim().toLowerCase();
+
+                    let aIsTarget1 = aHouse.includes(target1) || target1.includes(aHouse);
+                    let scoreTarget1 = aIsTarget1 ? Number(objA.points) : Number(objB.points);
+                    let scoreTarget2 = aIsTarget1 ? Number(objB.points) : Number(objA.points);
+
+                    scoreTarget1 = isNaN(scoreTarget1) ? 0 : scoreTarget1;
+                    scoreTarget2 = isNaN(scoreTarget2) ? 0 : scoreTarget2;
+
+                    let win = 0;
+                    if (scoreTarget1 > scoreTarget2) win = 1;
+                    else if (scoreTarget2 > scoreTarget1) win = 2;
+
+                    return { winner: win, score1: scoreTarget1, score2: scoreTarget2 };
+                }
+            }
+        }
+
+        // Fallback for flat custom items
+        for (let m of weekMatches) {
+            let o1 = (m.houseName || m.team1House || m.owner || m.house || "").trim().toLowerCase();
+            let o2 = (m.team2House || m.opponentOwner || m.opponent || "").trim().toLowerCase();
+
+            if ((o1.includes(target1) && o2.includes(target2)) || (o1.includes(target2) && o2.includes(target1))) {
+                let s1 = 0, s2 = 0;
+                if (m.score && typeof m.score === 'string') {
+                    let parts = m.score.split(" - ");
+                    s1 = parseFloat(parts[0]) || 0;
+                    s2 = parseFloat(parts[1]) || 0;
+                } else {
+                    s1 = m.score1 !== undefined ? m.score1 : (m.points || 0);
+                    s2 = m.score2 !== undefined ? m.score2 : (m.points || 0);
+                }
+
+                let isO1Target = o1.includes(target1) || target1.includes(o1);
+                let finalS1 = isO1Target ? s1 : s2;
+                let finalS2 = isO1Target ? s2 : s1;
+
+                let win = 0;
+                if (Number(finalS1) > Number(finalS2)) win = 1;
+                else if (Number(finalS2) > Number(finalS1)) win = 2;
+
+                return { winner: win, score1: Number(finalS1), score2: Number(finalS2) };
+            }
+        }
+
+        return { winner: 0, score1: undefined, score2: undefined };
+    };
+
+    // 1. Resolve Quarterfinals (Week 15)
+    details.quarterfinals.forEach((qf) => {
+        let res = resolveMatchupData(qf.t1, qf.t2, rd1Week);
+        qf.score1 = res.score1;
+        qf.score2 = res.score2;
+        if (res.score1 !== undefined && res.score2 !== undefined && res.score1 !== res.score2) {
+            qf.winner = res.score1 > res.score2 ? 1 : 2;
+        } else if (!qf.winner || qf.winner === 0) {
+            qf.winner = res.winner;
+        }
+    });
+
+    let qf0 = details.quarterfinals[0] || { t1: "", t2: "", winner: 0, score1: 0, score2: 0 };
+    let qf1 = details.quarterfinals[1] || { t1: "", t2: "", winner: 0, score1: 0, score2: 0 };
+
+    let qf0WinnerTeam = qf0.winner === 2 ? qf0.t2 : (qf0.winner === 1 ? qf0.t1 : (Number(qf0.score2 || 0) > Number(qf0.score1 || 0) ? qf0.t2 : qf0.t1));
+    let qf1WinnerTeam = qf1.winner === 2 ? qf1.t2 : (qf1.winner === 1 ? qf1.t1 : (Number(qf1.score2 || 0) > Number(qf1.score1 || 0) ? qf1.t2 : qf1.t1));
+
+    let rankQf0 = qf0WinnerTeam ? details.standings.findIndex(st => st.team.trim().toLowerCase() === qf0WinnerTeam.trim().toLowerCase()) : -1;
+    let rankQf1 = qf1WinnerTeam ? details.standings.findIndex(st => st.team.trim().toLowerCase() === qf1WinnerTeam.trim().toLowerCase()) : -1;
+
+    let semi1TeamA = details.byes[0].team; 
+    let semi2TeamA = details.byes[1].team; 
+    let semi1TeamB = "";
+    let semi2TeamB = "";
+
+    if (qf0WinnerTeam && qf1WinnerTeam) {
+        if (rankQf0 > rankQf1) {
+            semi1TeamB = qf0WinnerTeam;
+            semi2TeamB = qf1WinnerTeam;
+        } else {
+            semi1TeamB = qf1WinnerTeam;
+            semi2TeamB = qf0WinnerTeam;
+        }
+    } else {
+        semi1TeamB = qf0WinnerTeam || qf1WinnerTeam || "";
+        semi2TeamB = qf1WinnerTeam || qf0WinnerTeam || "";
+    }
+
+    if (!details.semifinals || details.semifinals.length < 2) {
+        details.semifinals = [
+            { t1: semi1TeamA, t2: semi1TeamB, winner: 0 }, 
+            { t1: semi2TeamA, t2: semi2TeamB, winner: 0 }
+        ];
+    } else {
+        details.semifinals[0].t1 = semi1TeamA; 
+        details.semifinals[0].t2 = semi1TeamB || details.semifinals[0].t2;
+        details.semifinals[1].t1 = semi2TeamA; 
+        details.semifinals[1].t2 = semi2TeamB || details.semifinals[1].t2;
+    }
+
+    // 2. Resolve Semifinals (Week 16)
+    details.semifinals.forEach((sf) => {
+        if (sf.t1 && sf.t2) {
+            let res = resolveMatchupData(sf.t1, sf.t2, semisWeek);
+            sf.score1 = res.score1;
+            sf.score2 = res.score2;
+            if (res.score1 !== undefined && res.score2 !== undefined && res.score1 !== res.score2) {
+                sf.winner = res.score1 > res.score2 ? 1 : 2;
+            } else if (!sf.winner || sf.winner === 0) {
+                sf.winner = res.winner;
+            }
+        }
+    });
+
+    let s0 = details.semifinals[0] || { t1: "", t2: "", winner: 0, score1: 0, score2: 0 };
+    let s1 = details.semifinals[1] || { t1: "", t2: "", winner: 0, score1: 0, score2: 0 };
+
+    let s0S1 = Number(s0.score1) || 0;
+    let s0S2 = Number(s0.score2) || 0;
+    let semi0WinnerTeam = s0.winner === 2 ? s0.t2 : (s0.winner === 1 ? s0.t1 : (s0S2 > s0S1 ? s0.t2 : s0.t1));
+    let semi0LoserTeam = semi0WinnerTeam === s0.t1 ? s0.t2 : s0.t1;
+
+    let s1S1 = Number(s1.score1) || 0;
+    let s1S2 = Number(s1.score2) || 0;
+    let semi1WinnerTeam = s1.winner === 2 ? s1.t2 : (s1.winner === 1 ? s1.t1 : (s1S2 > s1S1 ? s1.t2 : s1.t1));
+    let semi1LoserTeam = semi1WinnerTeam === s1.t1 ? s1.t2 : s1.t1;
+
+    if (!details.championship) {
+        details.championship = { t1: "", t2: "", winner: 0 };
+    }
+    // Strict fallback assignment guaranteeing t2 populates from s1.t2 if resolver yields empty
+    details.championship.t1 = semi0WinnerTeam || details.semifinals[0].t1 || ""; 
+    details.championship.t2 = semi1WinnerTeam || details.semifinals[1].t2 || "";
+
+    // 3. Resolve Championship & Third Place (Week 17)
+    if (details.championship.t1 && details.championship.t2) {
+        let res = resolveMatchupData(details.championship.t1, details.championship.t2, champWeek);
+        details.championship.score1 = res.score1;
+        details.championship.score2 = res.score2;
+        if (res.score1 !== undefined && res.score2 !== undefined && res.score1 !== res.score2) {
+            details.championship.winner = res.score1 > res.score2 ? 1 : 2;
+        } else if (!details.championship.winner || details.championship.winner === 0) {
+            details.championship.winner = res.winner;
+        }
+    }
+
+    if (!details.thirdPlaceGame) {
+        details.thirdPlaceGame = { t1: "", t2: "", winner: 0 };
+    }
+    details.thirdPlaceGame.t1 = semi0LoserTeam; 
+    details.thirdPlaceGame.t2 = semi1LoserTeam;
+
+    if (details.thirdPlaceGame.t1 && details.thirdPlaceGame.t2) {
+        let res = resolveMatchupData(details.thirdPlaceGame.t1, details.thirdPlaceGame.t2, champWeek);
+        details.thirdPlaceGame.score1 = res.score1;
+        details.thirdPlaceGame.score2 = res.score2;
+        if (res.score1 !== undefined && res.score2 !== undefined && res.score1 !== res.score2) {
+            details.thirdPlaceGame.winner = res.score1 > res.score2 ? 1 : 2;
+        } else if (!details.thirdPlaceGame.winner || details.thirdPlaceGame.winner === 0) {
+            details.thirdPlaceGame.winner = res.winner;
+        }
+    }
+}
+
+function getTeamSeedWithLabel(details, teamName) {
+    if (!details || !details.standings || !teamName) return "";
+    let index = details.standings.findIndex(st => st.team.trim().toLowerCase() === teamName.trim().toLowerCase());
+    return index !== -1 ? `(#${index + 1}) ` : "";
+}
+
+function getMasterOfCoin(details) {
+    if (!details || !details.standings || details.standings.length === 0) return "-";
+    let topTeam = details.standings[0];
+    let maxPts = topTeam.pts || 0;
+    let topTeams = [topTeam.team];
+
+    for (let i = 1; i < details.standings.length; i++) {
+        let p = details.standings[i].pts || 0;
+        if (p > maxPts) { maxPts = p; topTeams = [details.standings[i].team]; }
+        else if (p === maxPts) { topTeams.push(details.standings[i].team); }
+    }
+
+    return topTeams.map(t => formatNameWithBanner(t)).join(', ');
+}
+
+
+
+
+
+
+
+
+function renderPastSeasonsDropdownAndPages() {
+    const dropdownContainer = document.getElementById('past-seasons-dropdown');
+    const pagesContainer = document.getElementById('past-seasons-pages-container');
+    if (!dropdownContainer || !pagesContainer) return;
+
+    if (!realmData.pastSeasonDetails) realmData.pastSeasonDetails = {};
+
+    let dropdownHtml = '';
+    let pagesHtml = '';
+
+    const years = realmData.seasons ? realmData.seasons.map(s => s.year).sort((a, b) => parseInt(b) - parseInt(a)) : [];
+    const availableTeams = getAvailableTeams();
+
+    years.forEach(year => {
+        dropdownHtml += `<button onclick="switchPage('past-season-${year}')">${year} Season</button>`;
+
+        if (!realmData.pastSeasonDetails[year]) {
+            realmData.pastSeasonDetails[year] = year === "2023" ? JSON.parse(JSON.stringify(specific2023Template)) : JSON.parse(JSON.stringify(standardSeasonTemplate));
+        }
+
+        const details = realmData.pastSeasonDetails[year];
+// Only sync brackets if the past season isn't locked/concluded yet
+if (!details.isLocked) {
+    syncBracketData(details);
+}
+
+        let standingsRows = details.standings.map((row, idx) => {
+            const teamNameVal = row.owner || row.team.replace(/\([^)]*\)/g, '').trim();
+            const ptsVal = row.pts !== undefined ? row.pts : 1200;
+            const againstVal = row.against !== undefined ? row.against : 0;
+            const diffVal = (ptsVal - againstVal).toFixed(1);
+            const formattedDiff = diffVal > 0 ? `+${diffVal}` : diffVal;
+
+            return `
+                <tr>
+                    <td>${idx + 1}</td>
+                    <td><strong>${formatNameWithBanner(row.team)}</strong></td>
+                    <td>${formatNameWithBanner(teamNameVal)}</td>
+                    <td>${row.w}</td>
+                    <td>${row.l}</td>
+                    <td>${Number(ptsVal).toLocaleString()}</td>
+                    <td>${Number(againstVal).toLocaleString()}</td>
+                    <td><strong style="color:var(--text-main);">${formattedDiff}</strong></td>
+                </tr>
+            `;
+        }).join('');
+
+        let qfHtml = details.quarterfinals.map((qf) => {
+            let rawS1 = qf.score1 !== undefined ? qf.score1 : (qf.pts1 !== undefined ? qf.pts1 : qf.team1Score);
+            let rawS2 = qf.score2 !== undefined ? qf.score2 : (qf.pts2 !== undefined ? qf.pts2 : qf.team2Score);
+            let s1 = rawS1 !== undefined && rawS1 !== null ? ` <span class="bracket-score">${Number(rawS1).toFixed(2)}</span>` : '';
+            let s2 = rawS2 !== undefined && rawS2 !== null ? ` <span class="bracket-score">${Number(rawS2).toFixed(2)}</span>` : '';
+            return `
+                <div class="bracket-matchup">
+                    <div class="bracket-team ${qf.winner === 1 ? 'winner' : ''}"><span>${getTeamSeedWithLabel(details, qf.t1)}${formatNameWithBanner(qf.t1)}</span>${s1}</div>
+                    <div class="bracket-team ${qf.winner === 2 ? 'winner' : ''}"><span>${getTeamSeedWithLabel(details, qf.t2)}${formatNameWithBanner(qf.t2)}</span>${s2}</div>
+                </div>
+            `;
+        }).join('');
+
+        let semisHtml = details.semifinals.map((semi) => {
+            let rawS1 = semi.score1 !== undefined ? semi.score1 : (semi.pts1 !== undefined ? semi.pts1 : semi.team1Score);
+            let rawS2 = semi.score2 !== undefined ? semi.score2 : (semi.pts2 !== undefined ? semi.pts2 : semi.team2Score);
+            let s1 = rawS1 !== undefined && rawS1 !== null ? ` <span class="bracket-score">${Number(rawS1).toFixed(2)}</span>` : '';
+            let s2 = rawS2 !== undefined && rawS2 !== null ? ` <span class="bracket-score">${Number(rawS2).toFixed(2)}</span>` : '';
+            return `
+                <div class="bracket-matchup">
+                    <div class="bracket-team ${semi.winner === 1 ? 'winner' : ''}"><span>${getTeamSeedWithLabel(details, semi.t1)}${formatNameWithBanner(semi.t1 || 'TBD')}</span>${s1}</div>
+                    <div class="bracket-team ${semi.winner === 2 ? 'winner' : ''}"><span>${getTeamSeedWithLabel(details, semi.t2)}${formatNameWithBanner(semi.t2 || 'TBD')}</span>${s2}</div>
+                </div>
+            `;
+        }).join('');
+
+        const tp = details.thirdPlaceGame || { t1: '', t2: '', winner: 0 };
+        let tpRawS1 = tp.score1 !== undefined ? tp.score1 : (tp.pts1 !== undefined ? tp.pts1 : tp.team1Score);
+        let tpRawS2 = tp.score2 !== undefined ? tp.score2 : (tp.pts2 !== undefined ? tp.pts2 : tp.team2Score);
+        let tpS1 = tpRawS1 !== undefined && tpRawS1 !== null ? ` <span class="bracket-score">${Number(tpRawS1).toFixed(2)}</span>` : '';
+        let tpS2 = tpRawS2 !== undefined && tpRawS2 !== null ? ` <span class="bracket-score">${Number(tpRawS2).toFixed(2)}</span>` : '';
+        let tpHtml = `
+            <div class="bracket-matchup">
+                <div class="bracket-team ${tp.winner === 1 ? 'winner' : ''}"><span>${getTeamSeedWithLabel(details, tp.t1)}${formatNameWithBanner(tp.t1 || 'TBD')}</span>${tpS1}</div>
+                <div class="bracket-team ${tp.winner === 2 ? 'winner' : ''}"><span>${getTeamSeedWithLabel(details, tp.t2)}${formatNameWithBanner(tp.t2 || 'TBD')}</span>${tpS2}</div>
+            </div>
+        `;
+
+        const champ = details.championship || { t1: '', t2: '', winner: 0 };
+        let champRawS1 = champ.score1 !== undefined ? champ.score1 : (champ.pts1 !== undefined ? champ.pts1 : champ.team1Score);
+        let champRawS2 = champ.score2 !== undefined ? champ.score2 : (champ.pts2 !== undefined ? champ.pts2 : champ.team2Score);
+        let champS1 = champRawS1 !== undefined && champRawS1 !== null ? ` <span class="bracket-score">${Number(champRawS1).toFixed(2)}</span>` : '';
+        let champS2 = champRawS2 !== undefined && champRawS2 !== null ? ` <span class="bracket-score">${Number(champRawS2).toFixed(2)}</span>` : '';
+        let champHtml = `
+            <div class="bracket-matchup" style="border-color: var(--border-gold);">
+                <div class="bracket-team ${champ.winner === 1 ? 'winner' : ''}"><span>${champ.winner === 1 ? '👑 ' : ''}${getTeamSeedWithLabel(details, champ.t1)}${formatNameWithBanner(champ.t1 || 'TBD')}</span>${champS1}</div>
+                <div class="bracket-team ${champ.winner === 2 ? 'winner' : ''}"><span>${champ.winner === 2 ? '👑 ' : ''}${getTeamSeedWithLabel(details, champ.t2)}${formatNameWithBanner(champ.t2 || 'TBD')}</span>${champS2}</div>
+            </div>
+        `;
+
+        let yearMatchupsSection = `
+            <h3 style="font-family:'Cinzel',serif; color:var(--border-gold); margin: 2rem 0 1rem 0;">Weekly Matchup Scores</h3>
+            <div class="page-header" style="border-bottom: none; margin-bottom: 1rem;">
+                <div class="action-btn-group">
+                    <select id="season-${year}-week-select" onchange="renderArchivedSeasonMatchups('${year}')" class="ui-select">
+                        <option value="1">Week 1</option>
+                        <option value="2">Week 2</option>
+                        <option value="3">Week 3</option>
+                        <option value="4">Week 4</option>
+                        <option value="5">Week 5</option>
+                        <option value="6">Week 6</option>
+                        <option value="7">Week 7</option>
+                        <option value="8">Week 8</option>
+                        <option value="9">Week 9</option>
+                        <option value="10">Week 10</option>
+                        <option value="11">Week 11</option>
+                        <option value="12">Week 12</option>
+                        <option value="13">Week 13</option>
+                        <option value="14">Week 14</option>
+                        <option value="15">Playoff Rd 1 (W15)</option>
+                        <option value="16">Playoff Semis (W16)</option>
+                        <option value="17">Championship (W17)</option>
+                    </select>
+                </div>
+            </div>
+            <div class="matchups-grid" id="past-season-${year}-matchups-grid"></div>
+        `;
+
+        pagesHtml += `
+            <section id="past-season-${year}" class="page">
+                <div class="page-header">
+                    <h2>${year} Season</h2>
+                    <div class="action-btn-group">
+                        <button class="action-btn danger-btn" onclick="requestPassword('delete-season-${year}')">🗑️ Delete Season</button>
+                    </div>
+                </div>
+                <h3 style="font-family:'Cinzel',serif; color:var(--border-gold); margin-bottom:1rem;">Playoff Bracket</h3>
+                <div class="bracket-container">
+                    <div class="bracket-round"><div class="bracket-round-title">Quarterfinals</div>${qfHtml}</div>
+                    <div class="bracket-round"><div class="bracket-round-title">Semifinals</div>${semisHtml}</div>
+                    <div class="bracket-round">
+                        <div class="bracket-round-title">Championship Battle</div>${champHtml}
+                        <div style="font-family:'Cinzel',serif; font-size:0.80rem; color:var(--border-gold); margin:1.5rem 0 0.4rem 0; text-transform:uppercase;">Third Place Game</div>${tpHtml}
+                    </div>
+                </div>
+                <h3 style="font-family:'Cinzel',serif; color:var(--border-gold); margin: 2rem 0 1rem 0;">Season Standings</h3>
+                <div class="table-container">
+                    <table>
+                        <thead>
+                            <tr><th>Rank</th><th>House / Owner</th><th>Team Name</th><th>W</th><th>L</th><th>Points</th><th>Against</th><th>Diff.</th></tr>
+                        </thead>
+                        <tbody>${standingsRows || '<tr><td colspan="8">No standings recorded.</td></tr>'}</tbody>
+                    </table>
+                </div>
+                ${yearMatchupsSection}
+            </section>
+        `;
+    });
+
+    dropdownContainer.innerHTML = dropdownHtml;
+    pagesContainer.innerHTML = pagesHtml;
+
+    years.forEach(yr => {
+        if (document.getElementById(`past-season-${yr}-matchups-grid`)) {
+            renderArchivedSeasonMatchups(yr);
+        }
+    });
+}
+
+function renderCurrentSeasonDisplay() {
+    let cs = realmData.currentSeason;
+    if (!cs) return;
+
+    let seasonYear = cs.year || '2026';
+    
+    let prevYear = (parseInt(seasonYear) - 1).toString();
+    let prevSeasonDetails = realmData.pastSeasonDetails ? realmData.pastSeasonDetails[prevYear] : null;
+    let defendingChamp = "";
+    
+    if (prevSeasonDetails && prevSeasonDetails.championship) {
+        let champWinnerNum = prevSeasonDetails.championship.winner;
+        if (champWinnerNum === 1 || champWinnerNum === 2) {
+            defendingChamp = champWinnerNum === 2 ? prevSeasonDetails.championship.t2 : prevSeasonDetails.championship.t1;
+        }
+    }
+
+    let standingsRows = cs.standings.map((row, idx) => {
+        let teamNameVal = row.owner || row.team.replace(/\([^)]*\)/g, '').trim();
+        let ptsVal = row.pts !== undefined ? row.pts : 0;
+        let againstVal = row.against !== undefined ? row.against : 0;
+        let diffVal = (ptsVal - againstVal).toFixed(1);
+        let formattedDiff = diffVal > 0 ? `+${diffVal}` : diffVal;
+
+        let isDefendingChamp = defendingChamp && row.team.trim().toLowerCase() === defendingChamp.trim().toLowerCase();
+        let displayName = formatNameWithBanner(row.team) + (isDefendingChamp ? ' <span style="font-size: 1.4rem; vertical-align: middle;">👑</span>' : '');
+
+        return `
+            <tr>
+                <td>${idx + 1}</td>
+                <td><strong>${displayName}</strong></td>
+                <td>${formatNameWithBanner(teamNameVal)}</td>
+                <td>${row.w}</td>
+                <td>${row.l}</td>
+                <td>${Number(ptsVal).toLocaleString()}</td>
+                <td>${Number(againstVal).toLocaleString()}</td>
+                <td><strong style="color:var(--text-main);">${formattedDiff}</strong></td>
+            </tr>
+        `;
+    }).join('');
+
+    let bracketDisplayHtml = '';
+    if (areAllTeams14Games(cs)) {
+        syncBracketData(cs);
+
+        let qfHtml = cs.quarterfinals.map((qf) => {
+            let rawS1 = qf.score1 !== undefined ? qf.score1 : (qf.pts1 !== undefined ? qf.pts1 : qf.team1Score);
+            let rawS2 = qf.score2 !== undefined ? qf.score2 : (qf.pts2 !== undefined ? qf.pts2 : qf.team2Score);
+            let s1 = rawS1 !== undefined && rawS1 !== null ? ` <span class="bracket-score">${Number(rawS1).toFixed(2)}</span>` : '';
+            let s2 = rawS2 !== undefined && rawS2 !== null ? ` <span class="bracket-score">${Number(rawS2).toFixed(2)}</span>` : '';
+            return `
+                <div class="bracket-matchup">
+                    <div class="bracket-team ${qf.winner === 1 ? 'winner' : ''}"><span>${getTeamSeedWithLabel(cs, qf.t1)}${formatNameWithBanner(qf.t1)}</span>${s1}</div>
+                    <div class="bracket-team ${qf.winner === 2 ? 'winner' : ''}"><span>${getTeamSeedWithLabel(cs, qf.t2)}${formatNameWithBanner(qf.t2)}</span>${s2}</div>
+                </div>
+            `;
+        }).join('');
+
+        let semisHtml = cs.semifinals.map((semi) => {
+            let rawS1 = semi.score1 !== undefined ? semi.score1 : (semi.pts1 !== undefined ? semi.pts1 : semi.team1Score);
+            let rawS2 = semi.score2 !== undefined ? semi.score2 : (semi.pts2 !== undefined ? semi.pts2 : semi.team2Score);
+            let s1 = rawS1 !== undefined && rawS1 !== null ? ` <span class="bracket-score">${Number(rawS1).toFixed(2)}</span>` : '';
+            let s2 = rawS2 !== undefined && rawS2 !== null ? ` <span class="bracket-score">${Number(rawS2).toFixed(2)}</span>` : '';
+            return `
+                <div class="bracket-matchup">
+                    <div class="bracket-team ${semi.winner === 1 ? 'winner' : ''}"><span>${getTeamSeedWithLabel(cs, semi.t1)}${formatNameWithBanner(semi.t1 || 'TBD')}</span>${s1}</div>
+                    <div class="bracket-team ${semi.winner === 2 ? 'winner' : ''}"><span>${getTeamSeedWithLabel(cs, semi.t2)}${formatNameWithBanner(semi.t2 || 'TBD')}</span>${s2}</div>
+                </div>
+            `;
+        }).join('');
+
+        const tp = cs.thirdPlaceGame || { t1: '', t2: '', winner: 0 };
+        let tpRawS1 = tp.score1 !== undefined ? tp.score1 : (tp.pts1 !== undefined ? tp.pts1 : tp.team1Score);
+        let tpRawS2 = tp.score2 !== undefined ? tp.score2 : (tp.pts2 !== undefined ? tp.pts2 : tp.team2Score);
+        let tpS1 = tpRawS1 !== undefined && tpRawS1 !== null ? ` <span class="bracket-score">${Number(tpRawS1).toFixed(2)}</span>` : '';
+        let tpS2 = tpRawS2 !== undefined && tpRawS2 !== null ? ` <span class="bracket-score">${Number(tpRawS2).toFixed(2)}</span>` : '';
+        let tpHtml = `
+            <div class="bracket-matchup">
+                <div class="bracket-team ${tp.winner === 1 ? 'winner' : ''}"><span>${getTeamSeedWithLabel(cs, tp.t1)}${formatNameWithBanner(tp.t1 || 'TBD')}</span>${tpS1}</div>
+                <div class="bracket-team ${tp.winner === 2 ? 'winner' : ''}"><span>${getTeamSeedWithLabel(cs, tp.t2)}${formatNameWithBanner(tp.t2 || 'TBD')}</span>${tpS2}</div>
+            </div>
+        `;
+
+        const champ = cs.championship || { t1: '', t2: '', winner: 0 };
+        let champRawS1 = champ.score1 !== undefined ? champ.score1 : (champ.pts1 !== undefined ? champ.pts1 : champ.team1Score);
+        let champRawS2 = champ.score2 !== undefined ? champ.score2 : (champ.pts2 !== undefined ? champ.pts2 : champ.team2Score);
+        let champS1 = champRawS1 !== undefined && champRawS1 !== null ? ` <span class="bracket-score">${Number(champRawS1).toFixed(2)}</span>` : '';
+        let champS2 = champRawS2 !== undefined && champRawS2 !== null ? ` <span class="bracket-score">${Number(champRawS2).toFixed(2)}</span>` : '';
+        let champHtml = `
+            <div class="bracket-matchup" style="border-color: var(--border-gold);">
+                <div class="bracket-team ${champ.winner === 1 ? 'winner' : ''}"><span>${champ.winner === 1 ? '👑 ' : ''}${getTeamSeedWithLabel(cs, champ.t1)}${formatNameWithBanner(champ.t1 || 'TBD')}</span>${champS1}</div>
+                <div class="bracket-team ${champ.winner === 2 ? 'winner' : ''}"><span>${champ.winner === 2 ? '👑 ' : ''}${getTeamSeedWithLabel(cs, champ.t2)}${formatNameWithBanner(champ.t2 || 'TBD')}</span>${champS2}</div>
+            </div>
+        `;
+
+        bracketDisplayHtml = `
+            <h3 style="font-family:'Cinzel',serif; color:var(--border-gold); margin-bottom:1rem;">Playoff Bracket</h3>
+            <div class="bracket-container">
+                <div class="bracket-round"><div class="bracket-round-title">Quarterfinals</div>${qfHtml}</div>
+                <div class="bracket-round"><div class="bracket-round-title">Semifinals</div>${semisHtml}</div>
+                <div class="bracket-round">
+                    <div class="bracket-round-title">Championship Battle</div>${champHtml}
+                    <div style="font-family:'Cinzel',serif; font-size:0.80rem; color:var(--border-gold); margin:1.5rem 0 0.4rem 0; text-transform:uppercase;">Third Place Game</div>${tpHtml}
+                </div>
+            </div>
+        `;
+    } else {
+        bracketDisplayHtml = `<p style="color:var(--text-muted); font-style:italic; margin-bottom:2rem;">Playoff bracket will appear once all teams have completed 14 games (Wins + Losses = 14).</p>`;
+    }
+
+    const currentSectionHeader = document.querySelector('#current-season .page-header h2');
+    if (currentSectionHeader) {
+        currentSectionHeader.textContent = `${seasonYear} Season`;
+    }
+
+    document.getElementById('current-season-display').innerHTML = `
+        ${bracketDisplayHtml}
+        <h3 style="font-family:'Cinzel',serif; color:var(--border-gold); margin: 2rem 0 1rem 0;">Season Standings</h3>
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr><th>Rank</th><th>House / Owner</th><th>Team Name</th><th>W</th><th>L</th><th>Points</th><th>Against</th><th>Diff.</th></tr>
+                </thead>
+                <tbody>${standingsRows || '<tr><td colspan="8">No standings recorded.</td></tr>'}</tbody>
+            </table>
+        </div>
+    `;
+}
+
+function initTeamProfileDropdown() {
+    const select = document.getElementById('profile-house-select');
+    if (!select) return;
+    const availableTeams = getAvailableTeams().sort((a, b) => a.localeCompare(b));
+    const currentVal = select.value;
+
+    select.innerHTML = availableTeams.map(t => `<option value="${t}" ${currentVal === t ? 'selected' : ''}>${t}</option>`).join('');
+    renderTeamProfile();
+}
+
+function renderTeamProfile() {
+    const select = document.getElementById('profile-house-select');
+    const container = document.getElementById('team-profile-content');
+    if (!select || !container) return;
+
+    const selectedTeam = select.value;
+    if (!selectedTeam) {
+        container.innerHTML = `<p style="color:var(--text-muted);">Please select a house.</p>`;
+        return;
+    }
+
+    const allStats = calculateTeamStats();
+    const teamStat = allStats.find(s => s.rawTeam.toLowerCase() === selectedTeam.toLowerCase()) || {
+        championships: 0, seasonsPlayed: 0, playoffApps: 0, champApps: 0, champSeasons: '-', nemesis: '-', victim: '-', bestFinish: '-', worstFinish: '-', status: 'active'
+    };
+
+    let timelineHtml = '';
+    let goldMedals = 0;
+    let silverMedals = 0;
+    let bronzeMedals = 0;
+
+    if (realmData.seasons) {
+        realmData.seasons.forEach(season => {
+            const yr = season.year;
+            const details = realmData.pastSeasonDetails ? realmData.pastSeasonDetails[yr] : null;
+            if (!details) return;
+
+            let seasonRank = "-";
+            let recordStr = "-";
+            let finishLabel = "Missed Playoffs";
+            let finishColor = "var(--text-muted)";
+
+            if (details.standings) {
+                let stIdx = details.standings.findIndex(st => st.team.trim().toLowerCase() === selectedTeam.toLowerCase());
+                if (stIdx !== -1) {
+                    seasonRank = `#${stIdx + 1}`;
+                    recordStr = `${details.standings[stIdx].w}-${details.standings[stIdx].l}`;
+                }
+            }
+
+            // If the team didn't play in this season, force postseason finish to "-"
+            if (seasonRank === "-") {
+                finishLabel = "-";
+                finishColor = "var(--text-muted)";
+            } else {
+                let playoffTeams = new Set();
+                if (details.byes) details.byes.forEach(b => { if (b.team) playoffTeams.add(b.team.trim().toLowerCase()); });
+                if (details.quarterfinals) details.quarterfinals.forEach(q => { if (q.t1) playoffTeams.add(q.t1.trim().toLowerCase()); if (q.t2) playoffTeams.add(q.t2.trim().toLowerCase()); });
+                if (details.semifinals) details.semifinals.forEach(sf => { if (sf.t1) playoffTeams.add(sf.t1.trim().toLowerCase()); if (sf.t2) playoffTeams.add(sf.t2.trim().toLowerCase()); });
+
+                if (playoffTeams.has(selectedTeam.toLowerCase())) {
+                    finishLabel = "Appearance";
+                    finishColor = "var(--text-main)";
+                }
+
+                if (details.thirdPlaceGame && (details.thirdPlaceGame.winner === 1 || details.thirdPlaceGame.winner === 2)) {
+                    let tpWinner = details.thirdPlaceGame.winner === 2 ? details.thirdPlaceGame.t2 : details.thirdPlaceGame.t1;
+                    let tpLoser = details.thirdPlaceGame.winner === 2 ? details.thirdPlaceGame.t1 : details.thirdPlaceGame.t2;
+
+                    if (tpWinner.toLowerCase() === selectedTeam.toLowerCase()) {
+                        bronzeMedals++;
+                        finishLabel = "3rd";
+                        finishColor = "#cd7f32";
+                    } else if (tpLoser.toLowerCase() === selectedTeam.toLowerCase()) {
+                        finishLabel = "4th";
+                        finishColor = "var(--text-main)";
+                    }
+                }
+
+                if (details.championship && (details.championship.winner === 1 || details.championship.winner === 2)) {
+                    let champ = details.championship.winner === 2 ? details.championship.t2 : details.championship.t1;
+                    let runner = details.championship.winner === 2 ? details.championship.t1 : details.championship.t2;
+
+                    if (champ.toLowerCase() === selectedTeam.toLowerCase()) {
+                        goldMedals++;
+                        finishLabel = "1st";
+                        finishColor = "#ffd700";
+                    } else if (runner.toLowerCase() === selectedTeam.toLowerCase()) {
+                        silverMedals++;
+                        finishLabel = "2nd";
+                        finishColor = "#c0c0c0";
+                    }
+                }
+            }
+
+            timelineHtml += `
+                <tr>
+                    <td><strong>${yr}</strong></td>
+                    <td>${seasonRank}</td>
+                    <td>${recordStr}</td>
+                    <td><strong style="color:${finishColor};">${finishLabel}</strong></td>
+                </tr>
+            `;
+        });
+    }
+
+    let trophiesHtml = '';
+    for (let i = 0; i < goldMedals; i++) {
+        trophiesHtml += `<img src="1st place trophy.png" class="profile-trophy-icon" alt="1st Place Trophy" title="Championship (1st Place)">`;
+    }
+    for (let i = 0; i < silverMedals; i++) {
+        trophiesHtml += `<img src="2nd place trophy.png" class="profile-trophy-icon" alt="2nd Place Trophy" title="Runner-Up (2nd Place)">`;
+    }
+    for (let i = 0; i < bronzeMedals; i++) {
+        trophiesHtml += `<img src="3rd place trophy.png" class="profile-trophy-icon" alt="3rd Place Trophy" title="Third Place (3rd Place)">`;
+    }
+
+    if (!trophiesHtml) {
+        trophiesHtml = `<p style="color:var(--text-muted); font-style:italic;">No podium finishes claimed yet in the realm.</p>`;
+    }
+
+    container.innerHTML = `
+        <div style="background:var(--bg-panel); border:1px solid var(--border-gold); padding:2rem; margin-bottom:2rem; box-shadow:0 8px 16px rgba(0,0,0,0.5);">
+            <div style="display:flex; align-items:center; gap:1.5rem; margin-bottom:1.5rem; flex-wrap:wrap;">
+                <h3 style="font-family:'Cinzel',serif; color:var(--border-gold); font-size:1.8rem; margin:0;">${formatNameWithBanner(selectedTeam)}</h3>
+            </div>
+
+            <h4 style="font-family:'Cinzel',serif; color:var(--border-gold); margin-bottom:1rem; border-bottom:1px solid var(--line); padding-bottom:0.4rem;">House Statistics Overview</h4>
+            <div class="table-container" style="margin-bottom:2rem;">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Seasons</th>
+                            <th>PO Apps</th>
+                            <th>Champ Apps</th>
+                            <th>Champs</th>
+                            <th>Nemesis (Most L)</th>
+                            <th>Victim (Most W)</th>
+                            <th>Best Finish</th>
+                            <th>Worst Finish</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>${teamStat.seasonsPlayed}</td>
+                            <td>${teamStat.playoffApps}</td>
+                            <td>${teamStat.champApps}</td>
+                            <td><strong style="color:var(--border-gold);">${teamStat.championships}</strong></td>
+                            <td>${teamStat.nemesis}</td>
+                            <td>${teamStat.victim}</td>
+                            <td>${teamStat.bestFinish}</td>
+                            <td>${teamStat.worstFinish}</td>
+                            <td>${teamStat.status}</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <h4 style="font-family:'Cinzel',serif; color:var(--border-gold); margin-bottom:1rem; border-bottom:1px solid var(--line); padding-bottom:0.4rem;">Trophy Case</h4>
+            <div class="medal-trophy-grid" style="margin-bottom:2rem;">
+                ${trophiesHtml}
+            </div>
+
+            <h4 style="font-family:'Cinzel',serif; color:var(--border-gold); margin-bottom:1rem; border-bottom:1px solid var(--line); padding-bottom:0.4rem;">Timeline of Season Finishes</h4>
+            <div class="table-container" style="margin-bottom:0;">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Year</th>
+                            <th>Reg. Season Rank</th>
+                            <th>Record (W-L)</th>
+                            <th>Postseason Finish</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${timelineHtml || '<tr><td colspan="4">No historical season timelines recorded.</td></tr>'}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    `;
+}
+
+async function updateCurrentSeasonFromSleeper() {
+    const leagueId = realmData.sleeperLeagueId;
+    if (!leagueId || !realmData.currentSeason) return;
+
+    try {
+        // Fetch users, rosters, and all weeks up to Week 17 for standings & brackets
+        let weekPromises = [];
+        for (let w = 1; w <= 17; w++) {
+            weekPromises.push(fetch(`https://api.sleeper.app/v1/league/${leagueId}/matchups/${w}`).then(res => res.json()).catch(() => []));
+        }
+
+        const nflStatePromise = fetch('https://api.sleeper.app/v1/state/nfl')
+            .then(res => res.ok ? res.json() : null)
+            .catch(() => null);
+
+        const [usersRes, rostersRes, ...weeksData] = await Promise.all([
+            fetch(`https://api.sleeper.app/v1/league/${leagueId}/users`),
+            fetch(`https://api.sleeper.app/v1/league/${leagueId}/rosters`),
+            ...weekPromises
+        ]);
+
+        if (!usersRes.ok || !rostersRes.ok) return;
+        const users = await usersRes.json();
+        const rosters = await rostersRes.json();
+
+        let userMap = {};
+        users.forEach(u => { 
+            userMap[u.user_id] = u.display_name || u.username; 
+        });
+
+        let teamNamesMapping = {};
+        users.forEach(u => {
+            let customTeamName = u.metadata && u.metadata.team_name ? u.metadata.team_name : null;
+            teamNamesMapping[u.user_id] = customTeamName || u.display_name || u.username;
+        });
+
+        let teamStatsMap = {};
+        rosters.forEach(r => {
+            let ownerName = userMap[r.owner_id] || `Roster #${r.roster_id}`;
+            let assignedHouse = resolveSleeperHouse(r, userMap);
+
+            teamStatsMap[r.roster_id] = {
+                team: assignedHouse,
+                owner: teamNamesMapping[r.owner_id] || ownerName,
+                w: 0,
+                l: 0,
+                pts: 0,
+                against: 0
+            };
+        });
+
+        let archivedMatchups = [];
+
+        weeksData.forEach((weekMatchups, index) => {
+            let wkNum = index + 1;
+            if (!Array.isArray(weekMatchups)) return;
+
+            let matchupsByPair = {};
+            weekMatchups.forEach(m => {
+                if (!m.matchup_id) return;
+                if (!matchupsByPair[m.matchup_id]) matchupsByPair[m.matchup_id] = [];
+                matchupsByPair[m.matchup_id].push(m);
+            });
+
+            Object.values(matchupsByPair).forEach(pair => {
+                if (pair.length < 2) return;
+                let t1 = pair[0];
+                let t2 = pair[1];
+
+                let t1House = teamStatsMap[t1.roster_id] ? teamStatsMap[t1.roster_id].team : '';
+                let t2House = teamStatsMap[t2.roster_id] ? teamStatsMap[t2.roster_id].team : '';
+                let t1Pts = Number(t1.points) || 0;
+                let t2Pts = Number(t2.points) || 0;
+
+                archivedMatchups.push({
+                    week: wkNum,
+                    team1House: t1House,
+                    score1: t1Pts,
+                    team2House: t2House,
+                    score2: t2Pts,
+                    ...t1
+                });
+
+                // Accumulate regular season stats for Weeks 1 through 14
+                if (wkNum <= 14) {
+                    if (teamStatsMap[t1.roster_id]) {
+                        teamStatsMap[t1.roster_id].pts += t1Pts;
+                        teamStatsMap[t1.roster_id].against += t2Pts;
+                    }
+                    if (teamStatsMap[t2.roster_id]) {
+                        teamStatsMap[t2.roster_id].pts += t2Pts;
+                        teamStatsMap[t2.roster_id].against += t1Pts;
+                    }
+
+                    if (t1Pts > t2Pts) {
+                        if (teamStatsMap[t1.roster_id]) teamStatsMap[t1.roster_id].w++;
+                        if (teamStatsMap[t2.roster_id]) teamStatsMap[t2.roster_id].l++;
+                    } else if (t2Pts > t1Pts) {
+                        if (teamStatsMap[t2.roster_id]) teamStatsMap[t2.roster_id].w++;
+                        if (teamStatsMap[t1.roster_id]) teamStatsMap[t1.roster_id].l++;
+                    }
+                }
+            });
+        });
+
+        realmData.currentSeason.archivedMatchups = archivedMatchups;
+
+        let updatedStandings = Object.values(teamStatsMap).map(st => ({
+            ...st,
+            pts: Number(st.pts.toFixed(2)),
+            against: Number(st.against.toFixed(2))
+        }));
+
+        sortStandingsArray(updatedStandings);
+        realmData.currentSeason.standings = updatedStandings;
+
+        const nflState = await nflStatePromise;
+        realmData.currentSeason.completedThroughWeek = computeCompletedWeek(nflState, realmData.currentSeason.year, archivedMatchups);
+        refreshLiveHistoryViews();
+    } catch (err) {
+        console.error("Could not auto-pull Sleeper standings:", err);
+    }
+}
+
+function renderStandingsTables() {
+    let allTimeArr = calculateAllTimeStandings();
+    let regArr = calculateRegularSeasonStandings();
+    let playArr = calculatePlayoffStandings();
+
+    const sortHelper = (arr, type) => {
+        let st = standingsSortState[type];
+        arr.sort((a, b) => {
+            let valA = a[st.column], valB = b[st.column];
+            if (typeof valA === 'string') { valA = valA.replace(/<[^>]*>/g, '').toLowerCase(); valB = valB.replace(/<[^>]*>/g, '').toLowerCase(); }
+            if (valA < valB) return st.direction === 'asc' ? -1 : 1;
+            if (valA > valB) return st.direction === 'asc' ? 1 : -1;
+            return 0;
+        });
+    };
+
+    sortHelper(allTimeArr, 'alltime');
+    sortHelper(regArr, 'regular');
+    sortHelper(playArr, 'playoff');
+
+    document.getElementById('alltime-standings-body').innerHTML = allTimeArr.map(row => `
+        <tr><td><strong>${row.team}</strong></td><td>${row.wins}</td><td>${row.losses}</td><td>${row.pts.toLocaleString()}</td><td>${row.against.toLocaleString()}</td><td>${(row.winPct * 100).toFixed(1)}%</td></tr>
+    `).join('');
+
+    document.getElementById('regular-standings-body').innerHTML = regArr.map(row => `
+        <tr><td><strong>${row.team}</strong></td><td>${row.wins}</td><td>${row.losses}</td><td>${row.pts.toLocaleString()}</td><td>${row.against.toLocaleString()}</td><td>${(row.winPct * 100).toFixed(1)}%</td></tr>
+    `).join('');
+
+    document.getElementById('playoff-standings-body').innerHTML = playArr.map(row => `
+        <tr><td><strong>${row.team}</strong></td><td>${row.wins}</td><td>${row.losses}</td><td>${(row.winPct * 100).toFixed(1)}%</td></tr>
+    `).join('');
+}
+
+function renderData() {
+    sortDataNewestToOldest();
+
+    if (realmData.sleeperLeagueId) {
+        updateCurrentSeasonFromSleeper();
+    }
+
+    const allRankings = calculateRankings();
+    document.getElementById('rankings-body').innerHTML = allRankings.map((row) => `
+        <tr>
+            <td><strong>${row.displayRank}</strong></td>
+            <td><strong>${row.team}</strong></td>
+            <td>${row.firsts}</td>
+            <td>${row.seconds}</td>
+            <td>${row.thirds}</td>
+            <td>${row.lasts}</td>
+            <td><strong style="color: var(--border-gold);">${row.pts} PTS</strong></td>
+        </tr>
+    `).join('');
+
+    renderAccolades();
+
+    const teamsEditContainer = document.getElementById('teams-edit-container');
+    if (editModes.teams) {
+        teamsEditContainer.classList.add('active');
+        renderTeamsForm();
+    } else {
+        teamsEditContainer.classList.remove('active');
+    }
+
+    let teamStats = calculateTeamStats();
+    teamStats.sort((a, b) => {
+        let valA = a[teamSortColumn], valB = b[teamSortColumn];
+        if (typeof valA === 'string') { valA = valA.replace(/<[^>]*>/g, '').toLowerCase(); valB = valB.replace(/<[^>]*>/g, '').toLowerCase(); }
+        if (valA < valB) return teamSortDirection === 'asc' ? -1 : 1;
+        if (valA > valB) return teamSortDirection === 'asc' ? 1 : -1;
+        return 0;
+    });
+
+    document.getElementById('teams-body').innerHTML = teamStats.map(row => `
+        <tr>
+            <td><strong>${row.team}</strong></td>
+            <td>${row.seasonsPlayed}</td>
+            <td>${row.playoffApps}</td>
+            <td>${row.champApps}</td>
+            <td><strong style="color:var(--border-gold);">${row.championships}</strong></td>
+            <td>${row.champSeasons}</td>
+            <td>${row.nemesis}</td>
+            <td>${row.victim}</td>
+            <td>${row.bestFinish}</td>
+            <td>${row.worstFinish}</td>
+            <td>${row.status}</td>
+        </tr>
+    `).join('');
+
+    renderStandingsTables();
+    renderLiveSeasonNotes();
+
+
+    if (realmData.seasons) {
+        document.getElementById('seasons-body').innerHTML = realmData.seasons.map((row) => {
+            const year = row.year;
+            const details = realmData.pastSeasonDetails ? realmData.pastSeasonDetails[year] : null;
+            let champText = "-", runnerUpText = "-", thirdText = "-", spoonText = "-", masterOfCoinText = "-";
+
+            if (details) {
+                if (details.championship && (details.championship.winner === 1 || details.championship.winner === 2)) {
+                    champText = details.championship.winner === 2 ? details.championship.t2 : details.championship.t1;
+                    runnerUpText = details.championship.winner === 2 ? details.championship.t1 : details.championship.t2;
+                }
+                if (details.thirdPlaceGame && (details.thirdPlaceGame.winner === 1 || details.thirdPlaceGame.winner === 2)) {
+                    thirdText = details.thirdPlaceGame.winner === 2 ? details.thirdPlaceGame.t2 : details.thirdPlaceGame.t1;
+                }
+                if (details.standings && details.standings.length > 0) {
+                    const lastTeamObj = details.standings[details.standings.length - 1];
+                    if (lastTeamObj) spoonText = lastTeamObj.team;
+                }
+                masterOfCoinText = getMasterOfCoin(details);
+            }
+
+            return `<tr>
+                <td><strong>${year}</strong></td>
+                <td>${formatNameWithBanner(champText)}</td>
+                <td>${formatNameWithBanner(runnerUpText)}</td>
+                <td>${formatNameWithBanner(thirdText)}</td>
+                <td>${masterOfCoinText}</td>
+                <td>${formatNameWithBanner(spoonText)}</td>
+            </tr>`;
+        }).join('');
+
+        document.getElementById('champions-grid').innerHTML = realmData.seasons.map((row) => {
+            const year = row.year;
+            const details = realmData.pastSeasonDetails ? realmData.pastSeasonDetails[year] : null;
+            let houseOwner = "TBD", teamName = "";
+
+            if (details && details.championship && (details.championship.winner === 1 || details.championship.winner === 2)) {
+                houseOwner = details.championship.winner === 2 ? details.championship.t2 : details.championship.t1;
+                if (details.standings) {
+                    const teamStanding = details.standings.find(st => st.team.toLowerCase() === houseOwner.toLowerCase());
+                    if (teamStanding) teamName = teamStanding.owner || teamStanding.team.replace(/\([^)]*\)/g, '').trim();
+                }
+            }
+
+            return `
+                <div class="champion-card">
+                    <div class="champion-year">${year} Champion</div>
+                    <div class="champion-name">${formatNameWithBanner(houseOwner)}</div>
+                    <div style="font-style:italic; font-size:0.9rem; color:var(--text-muted);">${formatNameWithBanner(teamName)}</div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    const currentEditContainer = document.getElementById('current-edit-container');
+    if (editModes.currentSeason) {
+        currentEditContainer.classList.add('active');
+        renderCurrentSeasonForm();
+    } else {
+        currentEditContainer.classList.remove('active');
+    }
+
+    renderCurrentSeasonDisplay();
+    renderPastSeasonsDropdownAndPages();
+    renderGazette();
+	    renderH2H();
+
+    const teamsBtn = document.getElementById('btn-teams');
+    if (teamsBtn) teamsBtn.textContent = editModes.teams ? "⚙️ Close Editor" : "⚙️";
+
+    const matchupsBtn = document.getElementById('btn-matchups');
+    if (matchupsBtn) matchupsBtn.textContent = editModes.matchups ? "⚙️ Close Editor" : "⚙️";
+
+    const initialPage = window.location.hash ? window.location.hash.replace('#/', '') : activePageId;
+    switchPage(initialPage);
+};
+
+window.onload = async () => {
+    // 1. Try loading from browser local storage first for instant load
+    let localData = localStorage.getItem('gameOfThrowsData');
+    if (localData) {
+try { realmData = JSON.parse(localData); } catch (e) {}
+    }
+
+    // 2. Fetch latest from Cloudflare KV worker in the background
+    try {
+let response = await fetch('https://game-of-throws.a-diaz628.workers.dev/');
+if (response.ok) {
+    let cloudData = await response.json();
+    if (cloudData && Object.keys(cloudData).length > 0) {
+        realmData = cloudData;
+        localStorage.setItem('gameOfThrowsData', JSON.stringify(realmData));
+    }
+}
+    } catch (err) {
+console.warn("Could not reach cloud worker, using local cache.");
+    }
+
+    // 3. Render everything safely now that data is present
+    let hashPage = window.location.hash ? window.location.hash.replace('#/', '').replace('#', '') : 'landing';
+    renderData();
+    switchPage(hashPage);
+};
+
+window.onpopstate = () => {
+    const currentPage = window.location.hash ? window.location.hash.replace('#/', '') : 'landing';
+    switchPage(currentPage);
+};
+
+function initSleeperWeekDropdown() {
+    const select = document.getElementById('sleeper-week-select');
+    if (!select || select.children.length > 0) return;
+    
+    let options = '';
+    for (let w = 1; w <= 17; w++) {
+        let label = w <= 14 ? `Week ${w}` : (w === 15 ? `Playoff Rd 1 (W15)` : (w === 16 ? `Playoff Semis (W16)` : `Championship (W17)`));
+        options += `<option value="${w}">${label}</option>`;
+    }
+    select.innerHTML = options;
+}
+  
+
+  async function loadSleeperMatchups() {
+    initSleeperWeekDropdown();
+    const grid = document.getElementById('sleeper-matchups-grid');
+    const leagueId = realmData.sleeperLeagueId;
+
+    if (!leagueId) {
+grid.innerHTML = `<p style="color: var(--text-muted); font-style: italic;">Please click the settings button (⚙️) to enter your Sleeper League ID first.</p>`;
+return;
+    }
+
+    const weekSelect = document.getElementById('sleeper-week-select');
+    const selectedWeek = weekSelect ? parseInt(weekSelect.value) : 1;
+
+    grid.innerHTML = `<p style="color: var(--border-gold);">Summoning live scores and player breakdowns from Sleeper for Week ${selectedWeek}...</p>`;
+
+    try {
+const [usersRes, rostersRes, matchupsRes, playersRes] = await Promise.all([
+    fetch(`https://api.sleeper.app/v1/league/${leagueId}/users`),
+    fetch(`https://api.sleeper.app/v1/league/${leagueId}/rosters`),
+    fetch(`https://api.sleeper.app/v1/league/${leagueId}/matchups/${selectedWeek}`),
+    fetch(`https://api.sleeper.app/v1/players/nfl`)
+]);
+
+if (!usersRes.ok || !rostersRes.ok || !matchupsRes.ok) {
+    throw new Error("Failed to fetch data from Sleeper. Verify your League ID.");
+}
+
+const users = await usersRes.json();
+const rosters = await rostersRes.json();
+const matchups = await matchupsRes.json();
+let playersMap = {};
+try {
+    playersMap = await playersRes.json();
+} catch(e) {}
+
+if (!matchups || matchups.length === 0) {
+    grid.innerHTML = `<p style="color: var(--text-muted);">No matchup data found for Week ${selectedWeek}.</p>`;
+    return;
+}
+
+let userMap = {};
+users.forEach(u => {
+    userMap[u.user_id] = u.display_name || u.username;
+});
+
+// Automatically map rosters to custom house names using the global map or owner fallback
+let rosterToHouse = {};
+rosters.forEach(r => {
+    let ownerName = userMap[r.owner_id] || `Roster #${r.roster_id}`;
+    let assignedHouse = resolveSleeperHouse(r, userMap);
+
+    rosterToHouse[r.roster_id] = assignedHouse;
+});
+
+let top6Houses = new Set();
+if (realmData.currentSeason && realmData.currentSeason.standings) {
+    realmData.currentSeason.standings.slice(0, 6).forEach(st => top6Houses.add(st.team.trim().toLowerCase()));
+}
+
+let matchupPairs = {};
+matchups.forEach(m => {
+    let mId = m.matchup_id;
+    if (!mId) return; 
+    
+    if (selectedWeek === 16 && Number(mId) === 3) return;
+
+    let houseName = rosterToHouse[m.roster_id] || "";
+    
+    if (selectedWeek >= 15 && top6Houses.size > 0) {
+        if (!top6Houses.has(houseName.toLowerCase())) return;
+    }
+
+    if (!matchupPairs[mId]) matchupPairs[mId] = [];
+    matchupPairs[mId].push(m);
+});
+
+let html = '';
+for (let mId in matchupPairs) {
+    let pair = matchupPairs[mId];
+    if (pair.length < 2) continue; 
+
+    let team1 = pair[0];
+    let team2 = pair[1];
+
+    let t1Name = rosterToHouse[team1.roster_id] || `Team ${team1.roster_id}`;
+    let t2Name = rosterToHouse[team2.roster_id] || `Team ${team2.roster_id}`;
+
+    let t1Seed = getTeamSeedWithLabel(realmData.currentSeason, t1Name);
+    let t2Seed = getTeamSeedWithLabel(realmData.currentSeason, t2Name);
+
+    let t1Score = team1.points !== undefined ? team1.points : 0;
+    let t2Score = team2.points !== undefined ? team2.points : 0;
+
+    let colorT1 = t1Score > t2Score ? '#c5a059' : 'var(--text-main)';
+    let colorT2 = t2Score > t1Score ? '#c5a059' : 'var(--text-main)';
+
+    const renderPlayerList = (starters, playersPoints) => {
+        if (!starters || !Array.isArray(starters)) return '<div style="color:var(--text-muted); padding:0.5rem;">No lineup data</div>';
+        return starters.map(pId => {
+            let pInfo = playersMap[pId] || { first_name: "Unknown", last_name: "Player", position: "BN", team: "FA" };
+            let pName = `${pInfo.first_name || ''} ${pInfo.last_name || ''}`.trim() || pId;
+            let pPos = pInfo.position || 'FLEX';
+            let pTeam = pInfo.team || '';
+            let pts = playersPoints && playersPoints[pId] !== undefined ? playersPoints[pId] : 0;
+
+            return `
+                <div class="player-row">
+                    <span>${pName} <span style="font-size:0.75rem; color:var(--text-muted);">(${pPos} - ${pTeam})</span></span>
+                    <strong>${Number(pts).toFixed(2)}</strong>
+                </div>
+            `;
+        }).join('');
+    };
+
+    let t1PlayersHtml = renderPlayerList(team1.starters, team1.players_points);
+    let t2PlayersHtml = renderPlayerList(team2.starters, team2.players_points);
+
+    html += `
+        <div class="duel-card">
+            <div class="duel-header">
+                <span class="duel-house">${t1Seed}${formatNameWithBanner(t1Name)}</span>
+                <span class="duel-vs">vs</span>
+                <span class="duel-house" style="text-align:right;">${t2Seed}${formatNameWithBanner(t2Name)}</span>
+            </div>
+            <div class="duel-stats">
+                <div class="duel-stat-box" style="text-align: left; padding-left: 0.5rem;">
+                    <div style="font-size: 1.1rem; margin-top: 0.3rem;">
+                        <strong style="color:${colorT1};">${t1Score.toFixed(2)}</strong> <span style="font-size:0.75rem; color:var(--text-muted);">PTS</span>
+                    </div>
+                </div>
+                <div class="duel-stat-box" style="text-align: right; padding-right: 0.5rem;">
+                    <div style="font-size: 1.1rem; margin-top: 0.3rem;">
+                        <strong style="color:${colorT2};">${t2Score.toFixed(2)}</strong> <span style="font-size:0.75rem; color:var(--text-muted);">PTS</span>
+                    </div>
+                </div>
+            </div>
+            <div class="player-breakdown-container">
+                <div class="player-list">${t1PlayersHtml}</div>
+                <div class="player-list">${t2PlayersHtml}</div>
+            </div>
+        </div>
+    `;
+}
+
+grid.innerHTML = html || `<p style="color: var(--text-muted);">No active matchups found for seeds 1-6 in Week ${selectedWeek}.</p>`;
+
+// Automatically trigger standings sync whenever weekly scores are loaded
+await updateCurrentSeasonFromSleeper();
+renderCurrentSeasonDisplay();
+
+    } catch (err) {
+grid.innerHTML = `<p style="color: #ff4d4f;">Error pulling data from Sleeper: ${err.message}</p>`;
+    }
+}
+
+async function deleteGazetteEntry(postId) {
+    if (!realmData.gazettePosts || realmData.gazettePosts.length === 0) {
+alert("No dispatches to delete.");
+return;
+    }
+
+    // If an individual postId is passed, delete just that one post
+    if (postId) {
+if (!confirm("Are you sure you want to delete this dispatch?")) return;
+realmData.gazettePosts = realmData.gazettePosts.filter(p => p.id !== postId);
+    } 
+    // Otherwise, handle batch deletion using checked checkboxes
+    else {
+const checkboxes = document.querySelectorAll('.gazette-select:checked');
+if (checkboxes.length === 0) {
+    alert("No dispatches selected for deletion.");
+    return;
+}
+
+if (!confirm(`Are you sure you want to delete the ${checkboxes.length} selected dispatch(es)?`)) return;
+
+let idsToDelete = Array.from(checkboxes).map(cb => Number(cb.value));
+realmData.gazettePosts = realmData.gazettePosts.filter(p => !idsToDelete.includes(p.id));
+    }
+
+    await saveRealmData(realmData);
+    renderGazette();
+    alert("Gazette dispatch(es) successfully deleted.");
+}
+
+async function fetchSeasonTeamNames(leagueId) {
+    try {
+const response = await fetch(`https://api.sleeper.app/v1/league/${leagueId}/users`);
+if (!response.ok) throw new Error("Could not fetch league users");
+
+const users = await response.json();
+let teamNamesMapping = {};
+
+users.forEach(u => {
+    // Check if the user set a custom team name for this specific league season
+    let customTeamName = u.metadata && u.metadata.team_name ? u.metadata.team_name : null;
+    let fallbackName = u.display_name || u.username;
+
+    // Map their Sleeper user_id to their active team name
+    teamNamesMapping[u.user_id] = customTeamName || fallbackName;
+});
+
+return teamNamesMapping;
+    } catch (err) {
+console.error("Error pulling team names from Sleeper:", err);
+return {};
+    }
+}
