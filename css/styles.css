@@ -1324,3 +1324,22 @@ tr:hover td { background: #1a1d24 !important; }
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+/* ---- LIVE / FINAL / UPCOMING tags (current season matchups and bracket) ---- */
+.game-tag {
+    display: inline-block;
+    font-size: 0.62rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 0.12rem 0.45rem;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    color: var(--text-muted);
+    line-height: 1.4;
+}
+.game-tag.live { color: #ff6b6b; border-color: rgba(255, 107, 107, 0.45); background: rgba(255, 107, 107, 0.08); }
+.game-tag.live::before { content: "● "; }
+.game-tag.final { color: var(--border-gold); border-color: var(--border-gold); background: rgba(197, 160, 89, 0.08); }
+.duel-status { display: flex; justify-content: center; margin-bottom: 0.4rem; }
+.bracket-game-status { display: flex; justify-content: flex-end; margin-bottom: 0.25rem; }

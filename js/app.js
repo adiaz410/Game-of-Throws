@@ -790,7 +790,8 @@ function toggleCardExpansion(btn) {
 function sortStandingsArray(standingsArr) {
     if (!standingsArr) return;
     standingsArr.sort((a, b) => {
-        let wDiff = (b.w || 0) - (a.w || 0);
+        // A tie counts as half a win
+        let wDiff = ((b.w || 0) + (b.t || 0) / 2) - ((a.w || 0) + (a.t || 0) / 2);
         if (wDiff !== 0) return wDiff;
         return (b.pts || 0) - (a.pts || 0);
     });
@@ -799,7 +800,7 @@ function sortStandingsArray(standingsArr) {
 function areAllTeams14Games(cs) {
     if (!cs || !cs.standings || cs.standings.length === 0) return false;
     for (let st of cs.standings) {
-        let played = (st.w || 0) + (st.l || 0);
+        let played = (st.w || 0) + (st.l || 0) + (st.t || 0);
         if (played < 14) return false;
     }
     return true;
@@ -1242,6 +1243,7 @@ function renderLiveSeasonNotes() {
 
 // Re-draws just the views that include live data (no Sleeper re-fetch).
 function refreshLiveHistoryViews() {
+    renderCurrentSeasonDisplay();
     renderStandingsTables();
     renderH2H();
     renderLiveSeasonNotes();
@@ -1955,7 +1957,7 @@ async function saveCurrentSeasonForm() {
         realmData.currentSeason.archivedMatchups = [];
     }
 
-    syncBracketData(cs);
+    syncBracketData(cs, getLiveCompletedWeek(cs) || 0);
     await saveRealmData(realmData);
     editModes.currentSeason = false;
     
@@ -1968,8 +1970,11 @@ async function saveCurrentSeasonForm() {
     loadSleeperMatchups();
 }
 
-function syncBracketData(details) {
+// doneWeek = last fully finished week. Games after it show live scores (or nothing) and no winner,
+// and later rounds stay "TBD" instead of guessing. Past seasons pass nothing (everything is final).
+function syncBracketData(details, doneWeek = FINAL_WEEK) {
     if (!details || !details.standings || details.standings.length < 6) return;
+    const isLive = doneWeek < FINAL_WEEK;
 
     if (!details.quarterfinals) details.quarterfinals = [];
     if (!details.semifinals) details.semifinals = [];
@@ -2081,23 +2086,61 @@ function syncBracketData(details) {
         return { winner: 0, score1: undefined, score2: undefined };
     };
 
-    // 1. Resolve Quarterfinals (Week 15)
-    details.quarterfinals.forEach((qf) => {
-        let res = resolveMatchupData(qf.t1, qf.t2, rd1Week);
-        qf.score1 = res.score1;
-        qf.score2 = res.score2;
-        if (res.score1 !== undefined && res.score2 !== undefined && res.score1 !== res.score2) {
-            qf.winner = res.score1 > res.score2 ? 1 : 2;
-        } else if (!qf.winner || qf.winner === 0) {
-            qf.winner = res.winner;
+    const seedOf = (team) => details.standings.findIndex(st => st.team.trim().toLowerCase() === String(team || '').trim().toLowerCase());
+
+    // Fills in one game's scores, winner and status ('final', 'live' or 'upcoming').
+    const applyResult = (game, weekNum) => {
+        if (!game.t1 || !game.t2) {
+            if (isLive) { game.score1 = undefined; game.score2 = undefined; game.winner = 0; }
+            game.status = 'upcoming';
+            return;
         }
-    });
+        let res = resolveMatchupData(game.t1, game.t2, weekNum);
+        let hasScores = res.score1 !== undefined && res.score2 !== undefined;
+        if (weekNum > doneWeek) {
+            let started = hasScores && (res.score1 + res.score2) > 0;
+            game.score1 = started ? res.score1 : undefined;
+            game.score2 = started ? res.score2 : undefined;
+            game.winner = 0;
+            game.status = started ? 'live' : 'upcoming';
+            return;
+        }
+        game.status = 'final';
+        game.score1 = res.score1;
+        game.score2 = res.score2;
+        if (hasScores && res.score1 !== res.score2) {
+            game.winner = res.score1 > res.score2 ? 1 : 2;
+        } else if (hasScores && (res.score1 + res.score2) > 0) {
+            // Exact tie: the higher seed advances
+            let s1 = seedOf(game.t1), s2 = seedOf(game.t2);
+            game.winner = (s2 !== -1 && (s1 === -1 || s2 < s1)) ? 2 : 1;
+        } else if (!game.winner || game.winner === 0) {
+            game.winner = res.winner;
+        }
+    };
+
+    // Winner/loser of a game. Live seasons say "" (TBD) until it's decided;
+    // past seasons keep the old fallback (higher score, else first team).
+    const winnerOf = (g) => {
+        if (g.winner === 1) return g.t1;
+        if (g.winner === 2) return g.t2;
+        if (isLive) return "";
+        return Number(g.score2 || 0) > Number(g.score1 || 0) ? g.t2 : g.t1;
+    };
+    const loserOf = (g) => {
+        let w = winnerOf(g);
+        if (!w) return "";
+        return w === g.t1 ? g.t2 : g.t1;
+    };
+
+    // 1. Resolve Quarterfinals (Week 15)
+    details.quarterfinals.forEach((qf) => applyResult(qf, rd1Week));
 
     let qf0 = details.quarterfinals[0] || { t1: "", t2: "", winner: 0, score1: 0, score2: 0 };
     let qf1 = details.quarterfinals[1] || { t1: "", t2: "", winner: 0, score1: 0, score2: 0 };
 
-    let qf0WinnerTeam = qf0.winner === 2 ? qf0.t2 : (qf0.winner === 1 ? qf0.t1 : (Number(qf0.score2 || 0) > Number(qf0.score1 || 0) ? qf0.t2 : qf0.t1));
-    let qf1WinnerTeam = qf1.winner === 2 ? qf1.t2 : (qf1.winner === 1 ? qf1.t1 : (Number(qf1.score2 || 0) > Number(qf1.score1 || 0) ? qf1.t2 : qf1.t1));
+    let qf0WinnerTeam = winnerOf(qf0);
+    let qf1WinnerTeam = winnerOf(qf1);
 
     let rankQf0 = qf0WinnerTeam ? details.standings.findIndex(st => st.team.trim().toLowerCase() === qf0WinnerTeam.trim().toLowerCase()) : -1;
     let rankQf1 = qf1WinnerTeam ? details.standings.findIndex(st => st.team.trim().toLowerCase() === qf1WinnerTeam.trim().toLowerCase()) : -1;
@@ -2115,7 +2158,7 @@ function syncBracketData(details) {
             semi1TeamB = qf1WinnerTeam;
             semi2TeamB = qf0WinnerTeam;
         }
-    } else {
+    } else if (!isLive) {
         semi1TeamB = qf0WinnerTeam || qf1WinnerTeam || "";
         semi2TeamB = qf1WinnerTeam || qf0WinnerTeam || "";
     }
@@ -2127,56 +2170,31 @@ function syncBracketData(details) {
         ];
     } else {
         details.semifinals[0].t1 = semi1TeamA; 
-        details.semifinals[0].t2 = semi1TeamB || details.semifinals[0].t2;
+        details.semifinals[0].t2 = semi1TeamB || (isLive ? "" : details.semifinals[0].t2);
         details.semifinals[1].t1 = semi2TeamA; 
-        details.semifinals[1].t2 = semi2TeamB || details.semifinals[1].t2;
+        details.semifinals[1].t2 = semi2TeamB || (isLive ? "" : details.semifinals[1].t2);
     }
 
     // 2. Resolve Semifinals (Week 16)
-    details.semifinals.forEach((sf) => {
-        if (sf.t1 && sf.t2) {
-            let res = resolveMatchupData(sf.t1, sf.t2, semisWeek);
-            sf.score1 = res.score1;
-            sf.score2 = res.score2;
-            if (res.score1 !== undefined && res.score2 !== undefined && res.score1 !== res.score2) {
-                sf.winner = res.score1 > res.score2 ? 1 : 2;
-            } else if (!sf.winner || sf.winner === 0) {
-                sf.winner = res.winner;
-            }
-        }
-    });
+    details.semifinals.forEach((sf) => applyResult(sf, semisWeek));
 
     let s0 = details.semifinals[0] || { t1: "", t2: "", winner: 0, score1: 0, score2: 0 };
     let s1 = details.semifinals[1] || { t1: "", t2: "", winner: 0, score1: 0, score2: 0 };
 
-    let s0S1 = Number(s0.score1) || 0;
-    let s0S2 = Number(s0.score2) || 0;
-    let semi0WinnerTeam = s0.winner === 2 ? s0.t2 : (s0.winner === 1 ? s0.t1 : (s0S2 > s0S1 ? s0.t2 : s0.t1));
-    let semi0LoserTeam = semi0WinnerTeam === s0.t1 ? s0.t2 : s0.t1;
-
-    let s1S1 = Number(s1.score1) || 0;
-    let s1S2 = Number(s1.score2) || 0;
-    let semi1WinnerTeam = s1.winner === 2 ? s1.t2 : (s1.winner === 1 ? s1.t1 : (s1S2 > s1S1 ? s1.t2 : s1.t1));
-    let semi1LoserTeam = semi1WinnerTeam === s1.t1 ? s1.t2 : s1.t1;
+    let semi0WinnerTeam = winnerOf(s0);
+    let semi0LoserTeam = loserOf(s0);
+    let semi1WinnerTeam = winnerOf(s1);
+    let semi1LoserTeam = loserOf(s1);
 
     if (!details.championship) {
         details.championship = { t1: "", t2: "", winner: 0 };
     }
     // Strict fallback assignment guaranteeing t2 populates from s1.t2 if resolver yields empty
-    details.championship.t1 = semi0WinnerTeam || details.semifinals[0].t1 || ""; 
-    details.championship.t2 = semi1WinnerTeam || details.semifinals[1].t2 || "";
+    details.championship.t1 = semi0WinnerTeam || (isLive ? "" : details.semifinals[0].t1 || "");
+    details.championship.t2 = semi1WinnerTeam || (isLive ? "" : details.semifinals[1].t2 || "");
 
     // 3. Resolve Championship & Third Place (Week 17)
-    if (details.championship.t1 && details.championship.t2) {
-        let res = resolveMatchupData(details.championship.t1, details.championship.t2, champWeek);
-        details.championship.score1 = res.score1;
-        details.championship.score2 = res.score2;
-        if (res.score1 !== undefined && res.score2 !== undefined && res.score1 !== res.score2) {
-            details.championship.winner = res.score1 > res.score2 ? 1 : 2;
-        } else if (!details.championship.winner || details.championship.winner === 0) {
-            details.championship.winner = res.winner;
-        }
-    }
+    applyResult(details.championship, champWeek);
 
     if (!details.thirdPlaceGame) {
         details.thirdPlaceGame = { t1: "", t2: "", winner: 0 };
@@ -2184,16 +2202,7 @@ function syncBracketData(details) {
     details.thirdPlaceGame.t1 = semi0LoserTeam; 
     details.thirdPlaceGame.t2 = semi1LoserTeam;
 
-    if (details.thirdPlaceGame.t1 && details.thirdPlaceGame.t2) {
-        let res = resolveMatchupData(details.thirdPlaceGame.t1, details.thirdPlaceGame.t2, champWeek);
-        details.thirdPlaceGame.score1 = res.score1;
-        details.thirdPlaceGame.score2 = res.score2;
-        if (res.score1 !== undefined && res.score2 !== undefined && res.score1 !== res.score2) {
-            details.thirdPlaceGame.winner = res.score1 > res.score2 ? 1 : 2;
-        } else if (!details.thirdPlaceGame.winner || details.thirdPlaceGame.winner === 0) {
-            details.thirdPlaceGame.winner = res.winner;
-        }
-    }
+    applyResult(details.thirdPlaceGame, champWeek);
 }
 
 function getTeamSeedWithLabel(details, teamName) {
@@ -2390,6 +2399,32 @@ if (!details.isLocked) {
     });
 }
 
+// LIVE / FINAL / UPCOMING tag for a game or a week.
+function gameStatusTag(status) {
+    if (status === 'live') return '<span class="game-tag live">Live</span>';
+    if (status === 'final') return '<span class="game-tag final">Final</span>';
+    return '<span class="game-tag upcoming">Upcoming</span>';
+}
+
+// One current-season bracket game. Scores only once a game has started; winner only once it's final.
+function renderLiveBracketGame(cs, game, isChampionship = false) {
+    const status = game.status || 'upcoming';
+    const showScores = status !== 'upcoming';
+    const score = (v) => showScores && v !== undefined && v !== null ? ` <span class="bracket-score">${Number(v).toFixed(2)}</span>` : '';
+    const crown = (n) => isChampionship && status === 'final' && game.winner === n ? '👑 ' : '';
+    const team = (n) => {
+        const name = n === 1 ? game.t1 : game.t2;
+        const won = status === 'final' && game.winner === n;
+        return `<div class="bracket-team ${won ? 'winner' : ''}"><span>${crown(n)}${getTeamSeedWithLabel(cs, name)}${formatNameWithBanner(name || 'TBD')}</span>${score(n === 1 ? game.score1 : game.score2)}</div>`;
+    };
+    const tag = game.t1 && game.t2 ? `<div class="bracket-game-status">${gameStatusTag(status)}</div>` : '';
+    return `
+        <div class="bracket-matchup"${isChampionship ? ' style="border-color: var(--border-gold);"' : ''}>
+            ${tag}${team(1)}${team(2)}
+        </div>
+    `;
+}
+
 function renderCurrentSeasonDisplay() {
     let cs = realmData.currentSeason;
     if (!cs) return;
@@ -2407,6 +2442,7 @@ function renderCurrentSeasonDisplay() {
         }
     }
 
+    const hasTies = cs.standings.some(row => (row.t || 0) > 0);
     let standingsRows = cs.standings.map((row, idx) => {
         let teamNameVal = row.owner || row.team.replace(/\([^)]*\)/g, '').trim();
         let ptsVal = row.pts !== undefined ? row.pts : 0;
@@ -2424,6 +2460,7 @@ function renderCurrentSeasonDisplay() {
                 <td>${formatNameWithBanner(teamNameVal)}</td>
                 <td>${row.w}</td>
                 <td>${row.l}</td>
+                ${hasTies ? `<td>${row.t || 0}</td>` : ''}
                 <td>${Number(ptsVal).toLocaleString()}</td>
                 <td>${Number(againstVal).toLocaleString()}</td>
                 <td><strong style="color:var(--text-main);">${formattedDiff}</strong></td>
@@ -2433,57 +2470,12 @@ function renderCurrentSeasonDisplay() {
 
     let bracketDisplayHtml = '';
     if (areAllTeams14Games(cs)) {
-        syncBracketData(cs);
+        syncBracketData(cs, getLiveCompletedWeek(cs) || 0);
 
-        let qfHtml = cs.quarterfinals.map((qf) => {
-            let rawS1 = qf.score1 !== undefined ? qf.score1 : (qf.pts1 !== undefined ? qf.pts1 : qf.team1Score);
-            let rawS2 = qf.score2 !== undefined ? qf.score2 : (qf.pts2 !== undefined ? qf.pts2 : qf.team2Score);
-            let s1 = rawS1 !== undefined && rawS1 !== null ? ` <span class="bracket-score">${Number(rawS1).toFixed(2)}</span>` : '';
-            let s2 = rawS2 !== undefined && rawS2 !== null ? ` <span class="bracket-score">${Number(rawS2).toFixed(2)}</span>` : '';
-            return `
-                <div class="bracket-matchup">
-                    <div class="bracket-team ${qf.winner === 1 ? 'winner' : ''}"><span>${getTeamSeedWithLabel(cs, qf.t1)}${formatNameWithBanner(qf.t1)}</span>${s1}</div>
-                    <div class="bracket-team ${qf.winner === 2 ? 'winner' : ''}"><span>${getTeamSeedWithLabel(cs, qf.t2)}${formatNameWithBanner(qf.t2)}</span>${s2}</div>
-                </div>
-            `;
-        }).join('');
-
-        let semisHtml = cs.semifinals.map((semi) => {
-            let rawS1 = semi.score1 !== undefined ? semi.score1 : (semi.pts1 !== undefined ? semi.pts1 : semi.team1Score);
-            let rawS2 = semi.score2 !== undefined ? semi.score2 : (semi.pts2 !== undefined ? semi.pts2 : semi.team2Score);
-            let s1 = rawS1 !== undefined && rawS1 !== null ? ` <span class="bracket-score">${Number(rawS1).toFixed(2)}</span>` : '';
-            let s2 = rawS2 !== undefined && rawS2 !== null ? ` <span class="bracket-score">${Number(rawS2).toFixed(2)}</span>` : '';
-            return `
-                <div class="bracket-matchup">
-                    <div class="bracket-team ${semi.winner === 1 ? 'winner' : ''}"><span>${getTeamSeedWithLabel(cs, semi.t1)}${formatNameWithBanner(semi.t1 || 'TBD')}</span>${s1}</div>
-                    <div class="bracket-team ${semi.winner === 2 ? 'winner' : ''}"><span>${getTeamSeedWithLabel(cs, semi.t2)}${formatNameWithBanner(semi.t2 || 'TBD')}</span>${s2}</div>
-                </div>
-            `;
-        }).join('');
-
-        const tp = cs.thirdPlaceGame || { t1: '', t2: '', winner: 0 };
-        let tpRawS1 = tp.score1 !== undefined ? tp.score1 : (tp.pts1 !== undefined ? tp.pts1 : tp.team1Score);
-        let tpRawS2 = tp.score2 !== undefined ? tp.score2 : (tp.pts2 !== undefined ? tp.pts2 : tp.team2Score);
-        let tpS1 = tpRawS1 !== undefined && tpRawS1 !== null ? ` <span class="bracket-score">${Number(tpRawS1).toFixed(2)}</span>` : '';
-        let tpS2 = tpRawS2 !== undefined && tpRawS2 !== null ? ` <span class="bracket-score">${Number(tpRawS2).toFixed(2)}</span>` : '';
-        let tpHtml = `
-            <div class="bracket-matchup">
-                <div class="bracket-team ${tp.winner === 1 ? 'winner' : ''}"><span>${getTeamSeedWithLabel(cs, tp.t1)}${formatNameWithBanner(tp.t1 || 'TBD')}</span>${tpS1}</div>
-                <div class="bracket-team ${tp.winner === 2 ? 'winner' : ''}"><span>${getTeamSeedWithLabel(cs, tp.t2)}${formatNameWithBanner(tp.t2 || 'TBD')}</span>${tpS2}</div>
-            </div>
-        `;
-
-        const champ = cs.championship || { t1: '', t2: '', winner: 0 };
-        let champRawS1 = champ.score1 !== undefined ? champ.score1 : (champ.pts1 !== undefined ? champ.pts1 : champ.team1Score);
-        let champRawS2 = champ.score2 !== undefined ? champ.score2 : (champ.pts2 !== undefined ? champ.pts2 : champ.team2Score);
-        let champS1 = champRawS1 !== undefined && champRawS1 !== null ? ` <span class="bracket-score">${Number(champRawS1).toFixed(2)}</span>` : '';
-        let champS2 = champRawS2 !== undefined && champRawS2 !== null ? ` <span class="bracket-score">${Number(champRawS2).toFixed(2)}</span>` : '';
-        let champHtml = `
-            <div class="bracket-matchup" style="border-color: var(--border-gold);">
-                <div class="bracket-team ${champ.winner === 1 ? 'winner' : ''}"><span>${champ.winner === 1 ? '👑 ' : ''}${getTeamSeedWithLabel(cs, champ.t1)}${formatNameWithBanner(champ.t1 || 'TBD')}</span>${champS1}</div>
-                <div class="bracket-team ${champ.winner === 2 ? 'winner' : ''}"><span>${champ.winner === 2 ? '👑 ' : ''}${getTeamSeedWithLabel(cs, champ.t2)}${formatNameWithBanner(champ.t2 || 'TBD')}</span>${champS2}</div>
-            </div>
-        `;
+        let qfHtml = cs.quarterfinals.map(qf => renderLiveBracketGame(cs, qf)).join('');
+        let semisHtml = cs.semifinals.map(semi => renderLiveBracketGame(cs, semi)).join('');
+        let tpHtml = renderLiveBracketGame(cs, cs.thirdPlaceGame || { t1: '', t2: '', winner: 0 });
+        let champHtml = renderLiveBracketGame(cs, cs.championship || { t1: '', t2: '', winner: 0 }, true);
 
         bracketDisplayHtml = `
             <h3 style="font-family:'Cinzel',serif; color:var(--border-gold); margin-bottom:1rem;">Playoff Bracket</h3>
@@ -2497,7 +2489,7 @@ function renderCurrentSeasonDisplay() {
             </div>
         `;
     } else {
-        bracketDisplayHtml = `<p style="color:var(--text-muted); font-style:italic; margin-bottom:2rem;">Playoff bracket will appear once all teams have completed 14 games (Wins + Losses = 14).</p>`;
+        bracketDisplayHtml = `<p style="color:var(--text-muted); font-style:italic; margin-bottom:2rem;">Playoff bracket will appear once all teams have completed 14 games (Wins + Losses + Ties = 14).</p>`;
     }
 
     const currentSectionHeader = document.querySelector('#current-season .page-header h2');
@@ -2511,7 +2503,7 @@ function renderCurrentSeasonDisplay() {
         <div class="table-container table-compact">
             <table>
                 <thead>
-                    <tr><th>Rank</th><th>House / Owner</th><th>Team Name</th><th>W</th><th>L</th><th>Points</th><th>Against</th><th>Diff.</th></tr>
+                    <tr><th>Rank</th><th>House / Owner</th><th>Team Name</th><th>W</th><th>L</th>${hasTies ? '<th>T</th>' : ''}<th>Points</th><th>Against</th><th>Diff.</th></tr>
                 </thead>
                 <tbody>${standingsRows || '<tr><td colspan="8">No standings recorded.</td></tr>'}</tbody>
             </table>
@@ -2703,7 +2695,41 @@ function renderTeamProfile() {
     `;
 }
 
-async function updateCurrentSeasonFromSleeper() {
+// Sleeper requests that don't change while the page is open are fetched once and reused.
+const sleeperCache = {};
+let lastSleeperSync = 0;
+function sleeperFetchOnce(key, url, fallback) {
+    if (!sleeperCache[key]) {
+        sleeperCache[key] = fetch(url)
+            .then(res => { if (!res.ok) throw new Error(`Sleeper returned ${res.status}`); return res.json(); })
+            .catch(err => { delete sleeperCache[key]; if (fallback !== undefined) return fallback; throw err; });
+    }
+    return sleeperCache[key];
+}
+function getSleeperNflState() {
+    return sleeperFetchOnce('nflState', 'https://api.sleeper.app/v1/state/nfl', null);
+}
+function getSleeperLeagueBasics(leagueId) {
+    return Promise.all([
+        sleeperFetchOnce(`users:${leagueId}`, `https://api.sleeper.app/v1/league/${leagueId}/users`),
+        sleeperFetchOnce(`rosters:${leagueId}`, `https://api.sleeper.app/v1/league/${leagueId}/rosters`)
+    ]);
+}
+function getSleeperPlayers() {
+    // Large file (several MB): download it once per visit
+    return sleeperFetchOnce('players', 'https://api.sleeper.app/v1/players/nfl', {});
+}
+
+// Several parts of the page ask for a sync at once on load: share one in-flight request.
+let sleeperSyncInFlight = null;
+function updateCurrentSeasonFromSleeper() {
+    if (!sleeperSyncInFlight) {
+        sleeperSyncInFlight = syncCurrentSeasonFromSleeper().finally(() => { sleeperSyncInFlight = null; });
+    }
+    return sleeperSyncInFlight;
+}
+
+async function syncCurrentSeasonFromSleeper() {
     const leagueId = realmData.sleeperLeagueId;
     if (!leagueId || !realmData.currentSeason) return;
 
@@ -2714,19 +2740,11 @@ async function updateCurrentSeasonFromSleeper() {
             weekPromises.push(fetch(`https://api.sleeper.app/v1/league/${leagueId}/matchups/${w}`).then(res => res.json()).catch(() => []));
         }
 
-        const nflStatePromise = fetch('https://api.sleeper.app/v1/state/nfl')
-            .then(res => res.ok ? res.json() : null)
-            .catch(() => null);
-
-        const [usersRes, rostersRes, ...weeksData] = await Promise.all([
-            fetch(`https://api.sleeper.app/v1/league/${leagueId}/users`),
-            fetch(`https://api.sleeper.app/v1/league/${leagueId}/rosters`),
+        const nflStatePromise = getSleeperNflState();
+        const [[users, rosters], ...weeksData] = await Promise.all([
+            getSleeperLeagueBasics(leagueId),
             ...weekPromises
         ]);
-
-        if (!usersRes.ok || !rostersRes.ok) return;
-        const users = await usersRes.json();
-        const rosters = await rostersRes.json();
 
         let userMap = {};
         users.forEach(u => { 
@@ -2749,12 +2767,14 @@ async function updateCurrentSeasonFromSleeper() {
                 owner: teamNamesMapping[r.owner_id] || ownerName,
                 w: 0,
                 l: 0,
+                t: 0,
                 pts: 0,
                 against: 0
             };
         });
 
         let archivedMatchups = [];
+        let weekGames = [];
 
         weeksData.forEach((weekMatchups, index) => {
             let wkNum = index + 1;
@@ -2785,9 +2805,16 @@ async function updateCurrentSeasonFromSleeper() {
                     score2: t2Pts,
                     ...t1
                 });
+                weekGames.push({ wkNum, t1, t2, t1Pts, t2Pts });
+            });
+        });
 
-                // Accumulate regular season stats for Weeks 1 through 14
-                if (wkNum <= 14) {
+        // Standings only count regular-season weeks (1-14) that have fully finished
+        const nflState = await nflStatePromise;
+        const completedWeek = computeCompletedWeek(nflState, realmData.currentSeason.year, archivedMatchups);
+        weekGames.forEach(({ wkNum, t1, t2, t1Pts, t2Pts }) => {
+            {
+                if (wkNum <= REG_SEASON_WEEKS && wkNum <= completedWeek) {
                     if (teamStatsMap[t1.roster_id]) {
                         teamStatsMap[t1.roster_id].pts += t1Pts;
                         teamStatsMap[t1.roster_id].against += t2Pts;
@@ -2803,9 +2830,12 @@ async function updateCurrentSeasonFromSleeper() {
                     } else if (t2Pts > t1Pts) {
                         if (teamStatsMap[t2.roster_id]) teamStatsMap[t2.roster_id].w++;
                         if (teamStatsMap[t1.roster_id]) teamStatsMap[t1.roster_id].l++;
+                    } else {
+                        if (teamStatsMap[t1.roster_id]) teamStatsMap[t1.roster_id].t++;
+                        if (teamStatsMap[t2.roster_id]) teamStatsMap[t2.roster_id].t++;
                     }
                 }
-            });
+            }
         });
 
         realmData.currentSeason.archivedMatchups = archivedMatchups;
@@ -2819,8 +2849,8 @@ async function updateCurrentSeasonFromSleeper() {
         sortStandingsArray(updatedStandings);
         realmData.currentSeason.standings = updatedStandings;
 
-        const nflState = await nflStatePromise;
-        realmData.currentSeason.completedThroughWeek = computeCompletedWeek(nflState, realmData.currentSeason.year, archivedMatchups);
+        realmData.currentSeason.completedThroughWeek = completedWeek;
+        lastSleeperSync = Date.now();
         refreshLiveHistoryViews();
     } catch (err) {
         console.error("Could not auto-pull Sleeper standings:", err);
@@ -3036,7 +3066,13 @@ window.onpopstate = () => {
     switchPage(currentPage);
 };
 
-function initSleeperWeekDropdown() {
+// The week being played now (or the last week, once the season is over).
+function getSleeperCurrentWeek(nflState) {
+    const done = computeCompletedWeek(nflState, realmData.currentSeason ? realmData.currentSeason.year : '', []);
+    return Math.max(1, Math.min(FINAL_WEEK, done + 1));
+}
+
+async function initSleeperWeekDropdown() {
     const select = document.getElementById('sleeper-week-select');
     if (!select || select.children.length > 0) return;
     
@@ -3046,11 +3082,23 @@ function initSleeperWeekDropdown() {
         options += `<option value="${w}">${label}</option>`;
     }
     select.innerHTML = options;
+    // Open on the current week instead of Week 1
+    select.value = String(getSleeperCurrentWeek(await getSleeperNflState()));
+}
+
+// The playoff games (pairs of houses) for weeks 15-17, from the bracket. null = not known yet.
+function getPlayoffGamesForWeek(week) {
+    const cs = realmData.currentSeason;
+    if (!cs || !areAllTeams14Games(cs)) return null;
+    let games = week === 15 ? cs.quarterfinals : week === 16 ? cs.semifinals : week === 17 ? [cs.championship, cs.thirdPlaceGame] : [];
+    games = (games || []).filter(g => g && g.t1 && g.t2);
+    if (games.length === 0) return null;
+    return games.map(g => [g.t1, g.t2].map(t => t.trim().toLowerCase()).sort().join('|'));
 }
   
 
-  async function loadSleeperMatchups() {
-    initSleeperWeekDropdown();
+  async function loadSleeperMatchups(forceRefresh = false) {
+    await initSleeperWeekDropdown();
     const grid = document.getElementById('sleeper-matchups-grid');
     const leagueId = realmData.sleeperLeagueId;
 
@@ -3065,24 +3113,26 @@ return;
     grid.innerHTML = `<p style="color: var(--border-gold);">Summoning live scores and player breakdowns from Sleeper for Week ${selectedWeek}...</p>`;
 
     try {
-const [usersRes, rostersRes, matchupsRes, playersRes] = await Promise.all([
-    fetch(`https://api.sleeper.app/v1/league/${leagueId}/users`),
-    fetch(`https://api.sleeper.app/v1/league/${leagueId}/rosters`),
+// Users, rosters, NFL state and the big player list are cached; only this week's scores are fetched fresh
+const [[users, rosters], matchupsRes, playersMap, nflState] = await Promise.all([
+    getSleeperLeagueBasics(leagueId),
     fetch(`https://api.sleeper.app/v1/league/${leagueId}/matchups/${selectedWeek}`),
-    fetch(`https://api.sleeper.app/v1/players/nfl`)
-]);
+    getSleeperPlayers(),
+    getSleeperNflState()
+]).catch(() => { throw new Error("Failed to fetch data from Sleeper. Verify your League ID."); });
 
-if (!usersRes.ok || !rostersRes.ok || !matchupsRes.ok) {
+if (!matchupsRes.ok) {
     throw new Error("Failed to fetch data from Sleeper. Verify your League ID.");
 }
-
-const users = await usersRes.json();
-const rosters = await rostersRes.json();
 const matchups = await matchupsRes.json();
-let playersMap = {};
-try {
-    playersMap = await playersRes.json();
-} catch(e) {}
+
+// Standings and the bracket refresh on page load, on "Refresh Scores", and at most every 5 minutes otherwise (not on every week change)
+if (forceRefresh || Date.now() - lastSleeperSync > 5 * 60 * 1000) {
+    await updateCurrentSeasonFromSleeper();
+    renderCurrentSeasonDisplay();
+}
+const completedWeek = computeCompletedWeek(nflState, realmData.currentSeason ? realmData.currentSeason.year : '', []);
+const weekIsFinal = selectedWeek <= completedWeek;
 
 if (!matchups || matchups.length === 0) {
     grid.innerHTML = `<p style="color: var(--text-muted);">No matchup data found for Week ${selectedWeek}.</p>`;
@@ -3107,20 +3157,14 @@ let top6Houses = new Set();
 if (realmData.currentSeason && realmData.currentSeason.standings) {
     realmData.currentSeason.standings.slice(0, 6).forEach(st => top6Houses.add(st.team.trim().toLowerCase()));
 }
+// Playoff weeks: show only the bracket's games (consolation games are hidden).
+// Before the bracket knows a round's teams, fall back to games between two top-6 houses.
+const playoffGames = selectedWeek >= 15 ? getPlayoffGamesForWeek(selectedWeek) : null;
 
 let matchupPairs = {};
 matchups.forEach(m => {
     let mId = m.matchup_id;
     if (!mId) return; 
-    
-    if (selectedWeek === 16 && Number(mId) === 3) return;
-
-    let houseName = rosterToHouse[m.roster_id] || "";
-    
-    if (selectedWeek >= 15 && top6Houses.size > 0) {
-        if (!top6Houses.has(houseName.toLowerCase())) return;
-    }
-
     if (!matchupPairs[mId]) matchupPairs[mId] = [];
     matchupPairs[mId].push(m);
 });
@@ -3136,14 +3180,26 @@ for (let mId in matchupPairs) {
     let t1Name = rosterToHouse[team1.roster_id] || `Team ${team1.roster_id}`;
     let t2Name = rosterToHouse[team2.roster_id] || `Team ${team2.roster_id}`;
 
+    if (selectedWeek >= 15) {
+        const key = [t1Name, t2Name].map(t => t.trim().toLowerCase()).sort().join('|');
+        if (playoffGames) {
+            if (!playoffGames.includes(key)) continue;
+        } else if (top6Houses.size > 0 && !(top6Houses.has(t1Name.trim().toLowerCase()) && top6Houses.has(t2Name.trim().toLowerCase()))) {
+            continue;
+        }
+    }
+
     let t1Seed = getTeamSeedWithLabel(realmData.currentSeason, t1Name);
     let t2Seed = getTeamSeedWithLabel(realmData.currentSeason, t2Name);
 
-    let t1Score = team1.points !== undefined ? team1.points : 0;
-    let t2Score = team2.points !== undefined ? team2.points : 0;
+    let t1Score = Number(team1.points) || 0;
+    let t2Score = Number(team2.points) || 0;
+    // FINAL once Sleeper has moved past this week; LIVE once scoring has started; otherwise UPCOMING
+    let gameStatus = weekIsFinal ? 'final' : (t1Score + t2Score > 0 ? 'live' : 'upcoming');
+    let showScores = gameStatus !== 'upcoming';
 
-    let colorT1 = t1Score > t2Score ? '#c5a059' : 'var(--text-main)';
-    let colorT2 = t2Score > t1Score ? '#c5a059' : 'var(--text-main)';
+    let colorT1 = showScores && t1Score > t2Score ? '#c5a059' : 'var(--text-main)';
+    let colorT2 = showScores && t2Score > t1Score ? '#c5a059' : 'var(--text-main)';
 
     const renderPlayerList = (starters, playersPoints) => {
         if (!starters || !Array.isArray(starters)) return '<div style="color:var(--text-muted); padding:0.5rem;">No lineup data</div>';
@@ -3168,6 +3224,7 @@ for (let mId in matchupPairs) {
 
     html += `
         <div class="duel-card">
+            <div class="duel-status">${gameStatusTag(gameStatus)}</div>
             <div class="duel-header">
                 <span class="duel-house">${t1Seed}${formatNameWithBanner(t1Name)}</span>
                 <span class="duel-vs">vs</span>
@@ -3176,12 +3233,12 @@ for (let mId in matchupPairs) {
             <div class="duel-stats">
                 <div class="duel-stat-box" style="text-align: left; padding-left: 0.5rem;">
                     <div style="font-size: 1.1rem; margin-top: 0.3rem;">
-                        <strong style="color:${colorT1};">${t1Score.toFixed(2)}</strong> <span style="font-size:0.75rem; color:var(--text-muted);">PTS</span>
+                        <strong style="color:${colorT1};">${showScores ? t1Score.toFixed(2) : '—'}</strong> <span style="font-size:0.75rem; color:var(--text-muted);">PTS</span>
                     </div>
                 </div>
                 <div class="duel-stat-box" style="text-align: right; padding-right: 0.5rem;">
                     <div style="font-size: 1.1rem; margin-top: 0.3rem;">
-                        <strong style="color:${colorT2};">${t2Score.toFixed(2)}</strong> <span style="font-size:0.75rem; color:var(--text-muted);">PTS</span>
+                        <strong style="color:${colorT2};">${showScores ? t2Score.toFixed(2) : '—'}</strong> <span style="font-size:0.75rem; color:var(--text-muted);">PTS</span>
                     </div>
                 </div>
             </div>
@@ -3193,11 +3250,7 @@ for (let mId in matchupPairs) {
     `;
 }
 
-grid.innerHTML = html || `<p style="color: var(--text-muted);">No active matchups found for seeds 1-6 in Week ${selectedWeek}.</p>`;
-
-// Automatically trigger standings sync whenever weekly scores are loaded
-await updateCurrentSeasonFromSleeper();
-renderCurrentSeasonDisplay();
+grid.innerHTML = html || `<p style="color: var(--text-muted);">No playoff matchups found for Week ${selectedWeek}.</p>`;
 
     } catch (err) {
 grid.innerHTML = `<p style="color: #ff4d4f;">Error pulling data from Sleeper: ${err.message}</p>`;
