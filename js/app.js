@@ -66,10 +66,15 @@ async function saveRealmData(data) {
         try {
             let response = await fetch(WORKER_URL, {
                 method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + adminKey },
                 body: JSON.stringify(data)
             });
-            
+
+            if (response.status === 401 || response.status === 403) {
+                forgetAdminKey();
+                alert("Your changes were NOT saved to the server: the password was missing or has changed. Click ⚙️ to unlock again, then redo the change.");
+                return;
+            }
             if (!response.ok) {
                 let errorText = await response.text();
                 console.error("Cloudflare Worker Error Details:", errorText);
@@ -78,6 +83,7 @@ async function saveRealmData(data) {
             console.log("Cloud sync successful!");
         } catch (error) {
             console.warn("Cloud sync failed:", error.message);
+            alert("Your changes couldn't be saved to the server right now (" + error.message + "). They're kept in this browser; try the change again later.");
         }
     }, 1500); // 1.5 second delay
 }
@@ -97,19 +103,79 @@ let standingsSortState = {
     playoff: { column: 'winPct', direction: 'desc' }
 };
 
-function requestPassword(page) {
+// ---------- Admin access ----------
+// The password is never stored in the site's code. It is checked by the Cloudflare worker, which also
+// refuses any save that doesn't carry it. Once accepted, it's kept for this browser tab only.
+const ADMIN_KEY_STORAGE = 'gotAdminKey';
+let adminKey = sessionStorage.getItem(ADMIN_KEY_STORAGE) || '';
+
+// Shows a small password box (typing is hidden) and resolves with what was entered, or null if cancelled.
+function askForPassword(title) {
+    return new Promise(resolve => {
+        const overlay = document.createElement('div');
+        overlay.className = 'pw-overlay';
+        overlay.innerHTML = `
+            <form class="pw-dialog" autocomplete="on">
+                <h3>${title}</h3>
+                <input type="text" name="username" value="admin" autocomplete="username" hidden>
+                <input type="password" name="password" class="ui-select" placeholder="Password" autocomplete="current-password" required>
+                <p class="pw-error" hidden></p>
+                <div class="pw-actions">
+                    <button type="button" class="action-btn" data-cancel>Cancel</button>
+                    <button type="submit" class="action-btn primary">Unlock</button>
+                </div>
+            </form>`;
+        const form = overlay.querySelector('form');
+        const input = overlay.querySelector('input[type=password]');
+        const close = (value) => { overlay.remove(); resolve(value); };
+        form.addEventListener('submit', e => { e.preventDefault(); close(input.value); });
+        overlay.querySelector('[data-cancel]').addEventListener('click', () => close(null));
+        overlay.addEventListener('keydown', e => { if (e.key === 'Escape') close(null); });
+        overlay.addEventListener('mousedown', e => { if (e.target === overlay) close(null); });
+        document.body.appendChild(overlay);
+        input.focus();
+    });
+}
+
+// Asks the worker whether a password is right. Returns true / false, or null if the worker couldn't be reached.
+async function checkAdminPassword(password) {
+    try {
+        const res = await fetch(WORKER_URL + 'auth', { method: 'POST', headers: { 'Authorization': 'Bearer ' + password } });
+        if (res.ok) return true;
+        if (res.status === 401 || res.status === 403) return false;
+        return null;
+    } catch (e) {
+        return null;
+    }
+}
+
+// Makes sure this tab is unlocked. Resolves true when it is.
+async function ensureAdmin(title) {
+    if (adminKey) return true;
+    const pwd = await askForPassword(title);
+    if (pwd === null || pwd === '') return false;
+    const ok = await checkAdminPassword(pwd);
+    if (ok === null) { alert("Couldn't reach the server to check the password. Please try again."); return false; }
+    if (!ok) { alert("Incorrect password!"); return false; }
+    adminKey = pwd;
+    sessionStorage.setItem(ADMIN_KEY_STORAGE, pwd);
+    return true;
+}
+
+function forgetAdminKey() {
+    adminKey = '';
+    sessionStorage.removeItem(ADMIN_KEY_STORAGE);
+}
+
+async function requestPassword(page) {
     let isEditing = false;
     if (page === 'teams') isEditing = editModes.teams;
     else if (page === 'matchups') isEditing = editModes.matchups;
     else if (page === 'current-edit') isEditing = editModes.currentSeason;
     else if (page === 'gazette-edit') isEditing = editModes.gazette;
-    else if (page.startsWith('past-season-')) {
-        let yr = page.replace('past-season-', '');
-    } else if (page.startsWith('delete-season-')) {
+    else if (page.startsWith('delete-season-')) {
         let yr = page.replace('delete-season-', '');
-        let pwd = prompt("Enter password to delete season:");
-        if (pwd === "Domicuatro10!") deleteSeason(yr);
-        else if (pwd !== null) alert("Incorrect password!");
+        if (await ensureAdmin("Enter password to delete season")) deleteSeason(yr);
         return;
     }
 
@@ -117,13 +183,10 @@ function requestPassword(page) {
         if (page === 'sleeper-settings') toggleSleeperSettings();
         else if (page === 'gazette-edit') toggleGazetteEdit();
         else toggleEdit(page);
-    } else {
-        let pwd = prompt("Enter password to edit settings:");
-        if (pwd === "Domicuatro10!") {
-            if (page === 'promote-season') concludeCurrentSeason();
-            else if (page === 'gazette-edit') toggleGazetteEdit();
-            else toggleEdit(page);
-        } else if (pwd !== null) alert("Incorrect password!");
+    } else if (await ensureAdmin("Enter password to edit")) {
+        if (page === 'promote-season') concludeCurrentSeason();
+        else if (page === 'gazette-edit') toggleGazetteEdit();
+        else toggleEdit(page);
     }
 }
 
@@ -3043,7 +3106,7 @@ try { realmData = JSON.parse(localData); } catch (e) {}
 
     // 2. Fetch latest from Cloudflare KV worker in the background
     try {
-let response = await fetch('https://game-of-throws.a-diaz628.workers.dev/');
+let response = await fetch(WORKER_URL);
 if (response.ok) {
     let cloudData = await response.json();
     if (cloudData && Object.keys(cloudData).length > 0) {
