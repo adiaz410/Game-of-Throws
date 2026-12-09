@@ -1230,6 +1230,39 @@ tr:hover td { background: #1a1d24 !important; }
 .bracket-team .name-banner-icon { width: 16px; height: 22px; }
 .bracket-score { font-size: 0.72rem; font-variant-numeric: tabular-nums; }
 
+/* ---------- Compact H2H cards ---------- */
+#h2h-grid {
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    gap: 0.75rem;
+}
+#h2h-grid .duel-card { padding: 0.75rem 0.85rem; gap: 0.55rem; }
+#h2h-grid .bowl-title { font-size: 0.6rem; padding: 0.15rem 0.55rem; letter-spacing: 0.5px; }
+#h2h-grid .duel-header { padding-bottom: 0.5rem; gap: 0.35rem; }
+#h2h-grid .duel-house { font-size: 0.82rem; }
+#h2h-grid .duel-vs { font-size: 0.6rem; letter-spacing: 1px; }
+#h2h-grid .name-with-banner { gap: 3px; }
+#h2h-grid .name-banner-icon { width: 20px; height: 28px; }
+#h2h-grid .stat-col-header { font-size: 0.6rem; }
+#h2h-grid .stat-val-row { font-size: 1.05rem; }
+#h2h-grid .expand-toggle-btn { font-size: 0.72rem; padding-top: 0.5rem; }
+/* Breakdown opens as a pop-out panel under the card, so the grid never reflows */
+#h2h-grid .duel-card { overflow: visible; }
+#h2h-grid .duel-card::before { left: 14px; right: 14px; }
+#h2h-grid .duel-card.expanded { z-index: 30; border-color: var(--gold-line); }
+#h2h-grid .duel-details-container {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: -1px;
+    right: -1px;
+    padding: 0.7rem;
+    gap: 0.45rem;
+    font-size: 0.8rem;
+    background: var(--surface-2);
+    border: 1px solid var(--gold-line);
+    border-radius: 12px;
+    box-shadow: 0 18px 40px -10px rgba(0, 0, 0, 0.9);
+}
+
 /* ---------- Responsive ---------- */
 @media (max-width: 760px) {
     header { padding: 1.25rem 1rem 1rem; }
@@ -1248,6 +1281,22 @@ tr:hover td { background: #1a1d24 !important; }
     .panel { padding: 1.25rem; }
     .commandment-list, .decree-grid, .matchups-grid { grid-template-columns: 1fr; }
     .page-header { align-items: flex-start; }
+}
+
+/* H2H cards: two per row on phones */
+@media (max-width: 760px) {
+    #h2h-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+    #h2h-grid .duel-card { padding: 0.6rem 0.6rem; gap: 0.45rem; }
+    #h2h-grid .duel-header { flex-wrap: wrap; justify-content: center; text-align: center; row-gap: 0.15rem; }
+    #h2h-grid .duel-house { font-size: 0.72rem; }
+    #h2h-grid .duel-house[style] { text-align: center !important; }
+    #h2h-grid .duel-vs { font-size: 0.55rem; }
+    #h2h-grid .name-banner-icon { width: 16px; height: 22px; }
+    #h2h-grid .bowl-title { font-size: 0.55rem; padding: 0.1rem 0.45rem; }
+    #h2h-grid .expand-toggle-btn { font-size: 0.68rem; }
+    /* pop-out spans both columns so it's readable */
+    #h2h-grid .duel-card:nth-child(odd) .duel-details-container { right: calc(-100% - 0.5rem - 2px); }
+    #h2h-grid .duel-card:nth-child(even) .duel-details-container { left: calc(-100% - 0.5rem - 2px); }
 }
 
 @media (prefers-reduced-motion: reduce) {
