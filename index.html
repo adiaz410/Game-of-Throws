@@ -1181,6 +1181,32 @@
         .stat-row b { font-family: var(--font-ui); font-size: 1.15rem; color: var(--gold-bright); font-variant-numeric: tabular-nums; }
         .stat-row span { font-family: var(--font-ui); font-size: 0.68rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; line-height: 1.3; }
 
+        /* ---------- Live season note ---------- */
+        .title-stack { display: flex; flex-direction: column; gap: 0.5rem; align-items: flex-start; }
+        .live-note {
+            align-items: center;
+            gap: 0.5rem;
+            font-family: var(--font-ui);
+            font-size: 0.75rem;
+            font-weight: 500;
+            color: #8fe0ad;
+            background: rgba(82, 196, 120, 0.1);
+            border: 1px solid rgba(82, 196, 120, 0.3);
+            border-radius: 999px;
+            padding: 0.3rem 0.75rem;
+        }
+        .live-dot {
+            width: 7px; height: 7px; border-radius: 50%;
+            background: #52c478;
+            box-shadow: 0 0 0 0 rgba(82, 196, 120, 0.6);
+            animation: livePulse 2s infinite;
+        }
+        @keyframes livePulse {
+            0% { box-shadow: 0 0 0 0 rgba(82, 196, 120, 0.55); }
+            70% { box-shadow: 0 0 0 7px rgba(82, 196, 120, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(82, 196, 120, 0); }
+        }
+
         /* ---------- Responsive ---------- */
         @media (max-width: 760px) {
             header { padding: 1.25rem 1rem 1rem; }
@@ -1386,7 +1412,10 @@
 <!-- H2H PAGE -->
         <section id="h2h" class="page">
             <div class="page-header">
-                <h2>All-Time H2H Records</h2>
+                <div class="title-stack">
+                    <h2>All-Time H2H Records</h2>
+                    <span class="live-note" id="h2h-live-note" style="display:none;"></span>
+                </div>
                 <div class="action-btn-group">
                     <button class="action-btn active" id="btn-h2h-cards" onclick="setH2HView('cards')">🎴 Cards View</button>
                     <button class="action-btn" id="btn-h2h-matrix" onclick="setH2HView('matrix')">📊 Grid Matrix View</button>
@@ -1565,6 +1594,7 @@
         <section id="standings" class="page">
             <div class="page-header">
                 <h2>All-Time Standings</h2>
+                <span class="live-note" id="standings-live-note" style="display:none;"></span>
             </div>
 
             <div id="alltime-section">
@@ -2189,6 +2219,17 @@ function compileH2HData() {
                 datasets[yr] = details.archivedMatchups;
             }
         }
+    }
+
+    const liveSeason = getLiveSeason();
+    if (liveSeason && !(Array.isArray(datasets[liveSeason.year]) && datasets[liveSeason.year].length)) {
+        datasets[liveSeason.year] = getLiveCompletedGames(liveSeason).map(g => ({
+            owner: g.a,
+            opponentOwner: g.b,
+            week: g.week,
+            score: `${g.scoreA} - ${g.scoreB}`,
+            type: g.week > REG_SEASON_WEEKS ? 'playoff' : 'reg'
+        }));
     }
 
     for (let yr in datasets) {
@@ -2995,6 +3036,112 @@ function renderArchivedSeasonMatchups(year) {
             });
         }
 
+        // ===== Live current season -> history views =====
+        // The current season counts toward H2H and All-Time Standings as it happens,
+        // but only for fully completed weeks, so in-progress games never flip records.
+        // Once a season is concluded it lives in pastSeasonDetails and is skipped here.
+        const REG_SEASON_WEEKS = 14;
+        const FINAL_WEEK = 17;
+
+        function getLiveSeason() {
+            const cs = realmData.currentSeason;
+            if (!cs || !cs.year) return null;
+            if (realmData.pastSeasonDetails && realmData.pastSeasonDetails[cs.year]) return null; // already archived
+            return cs;
+        }
+
+        // Last fully completed week of the live season. null = not known yet (Sleeper still loading).
+        function getLiveCompletedWeek(cs) {
+            if (!realmData.sleeperLeagueId) return FINAL_WEEK; // manual entry: trust what the commissioner entered
+            return typeof cs.completedThroughWeek === 'number' ? cs.completedThroughWeek : null;
+        }
+
+        // Works out the last completed week from Sleeper's NFL state.
+        function computeCompletedWeek(nflState, seasonYear, games) {
+            const yr = parseInt(seasonYear);
+            if (nflState && nflState.season) {
+                const stateYr = parseInt(nflState.season);
+                if (stateYr > yr) return FINAL_WEEK;
+                if (stateYr < yr || nflState.season_type === 'pre') return 0;
+                if (nflState.season_type === 'post' || nflState.season_type === 'off') return FINAL_WEEK;
+                return Math.max(0, Math.min(FINAL_WEEK, (parseInt(nflState.week) || 1) - 1));
+            }
+            // Fallback if the state call fails: a week counts once a later week has started scoring.
+            let lastScoredWeek = 0;
+            (games || []).forEach(g => {
+                if ((Number(g.score1) || 0) + (Number(g.score2) || 0) > 0) lastScoredWeek = Math.max(lastScoredWeek, Number(g.week));
+            });
+            return Math.max(0, lastScoredWeek - 1);
+        }
+
+        function getLiveCompletedGames(cs) {
+            const done = getLiveCompletedWeek(cs);
+            if (!done || !Array.isArray(cs.archivedMatchups)) return [];
+            return cs.archivedMatchups
+                .filter(m => m.team1House !== undefined && Number(m.week) <= done)
+                .map(m => ({ week: Number(m.week), a: m.team1House, b: m.team2House, scoreA: Number(m.score1) || 0, scoreB: Number(m.score2) || 0 }));
+        }
+
+        // Regular-season rows ({team, w, l, pts, against}) for the live season.
+        function getLiveRegularSeasonRows(cs) {
+            if (!realmData.sleeperLeagueId) return cs.standings || [];
+            const rows = {};
+            const row = (t) => rows[t] || (rows[t] = { team: t, w: 0, l: 0, pts: 0, against: 0 });
+            getLiveCompletedGames(cs).forEach(g => {
+                if (g.week > REG_SEASON_WEEKS || !g.a || !g.b) return;
+                const A = row(g.a), B = row(g.b);
+                A.pts += g.scoreA; A.against += g.scoreB;
+                B.pts += g.scoreB; B.against += g.scoreA;
+                if (g.scoreA > g.scoreB) { A.w++; B.l++; }
+                else if (g.scoreB > g.scoreA) { B.w++; A.l++; }
+            });
+            return Object.values(rows);
+        }
+
+        // Playoff rounds of the live season whose week has finished.
+        function getLivePlayoffDetails(cs) {
+            const done = getLiveCompletedWeek(cs) || 0;
+            return {
+                quarterfinals: done >= 15 ? (cs.quarterfinals || []) : [],
+                semifinals: done >= 16 ? (cs.semifinals || []) : [],
+                thirdPlaceGame: done >= 17 ? cs.thirdPlaceGame : null,
+                championship: done >= 17 ? cs.championship : null
+            };
+        }
+
+        // Small note shown on the H2H and standings pages.
+        function getLiveSeasonNote(forH2H) {
+            const cs = getLiveSeason();
+            if (!cs) return '';
+            if (!realmData.sleeperLeagueId) {
+                if (forH2H) return '';
+                const anyGames = (cs.standings || []).some(st => (st.w || 0) + (st.l || 0) > 0);
+                return anyGames ? `Includes the ${cs.year} season to date` : '';
+            }
+            const done = getLiveCompletedWeek(cs);
+            if (done === null) return `Syncing the ${cs.year} season…`;
+            if (done === 0) return '';
+            if (done >= FINAL_WEEK) return `Includes the full ${cs.year} season`;
+            return `Includes the ${cs.year} season through Week ${done}`;
+        }
+
+        function renderLiveSeasonNotes() {
+            [['standings-live-note', false], ['h2h-live-note', true]].forEach(([id, forH2H]) => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                const text = getLiveSeasonNote(forH2H);
+                el.innerHTML = text ? `<span class="live-dot"></span>${text}` : '';
+                el.style.display = text ? 'inline-flex' : 'none';
+            });
+        }
+
+        // Re-draws just the views that include live data (no Sleeper re-fetch).
+        function refreshLiveHistoryViews() {
+            renderStandingsTables();
+            renderH2H();
+            renderLiveSeasonNotes();
+        }
+
         function calculateRegularSeasonStandings() {
             let stats = {};
             if (realmData.standings) {
@@ -3022,6 +3169,19 @@ function renderArchivedSeasonMatchups(year) {
                             stats[matchedKey].against += (st.against || 0);
                         }
                     });
+                });
+            }
+
+            const liveSeason = getLiveSeason();
+            if (liveSeason) {
+                getLiveRegularSeasonRows(liveSeason).forEach(st => {
+                    let matchedKey = Object.keys(stats).find(k => k.toLowerCase() === String(st.team || '').trim().toLowerCase());
+                    if (matchedKey) {
+                        stats[matchedKey].wins += (st.w || 0);
+                        stats[matchedKey].losses += (st.l || 0);
+                        stats[matchedKey].pts += (Number(st.pts) || 0);
+                        stats[matchedKey].against += (Number(st.against) || 0);
+                    }
                 });
             }
 
@@ -3078,6 +3238,9 @@ function renderArchivedSeasonMatchups(year) {
                 });
             }
 
+            const liveSeason = getLiveSeason();
+            if (liveSeason) processPlayoffs(getLivePlayoffDetails(liveSeason));
+
             return Object.keys(stats).map(team => {
                 let data = stats[team];
                 let totalGames = data.wins + data.losses;
@@ -3132,7 +3295,7 @@ function renderArchivedSeasonMatchups(year) {
             let state = standingsSortState[tableType];
             if (state.column === column) state.direction = state.direction === 'asc' ? 'desc' : 'asc';
             else { state.column = column; state.direction = column === 'winPct' || column === 'wins' || column === 'pts' ? 'desc' : 'asc'; }
-            renderData();
+            renderStandingsTables();
         }
 
         function calculateRankings() {
@@ -5307,6 +5470,10 @@ if (!details.isLocked) {
                     weekPromises.push(fetch(`https://api.sleeper.app/v1/league/${leagueId}/matchups/${w}`).then(res => res.json()).catch(() => []));
                 }
 
+                const nflStatePromise = fetch('https://api.sleeper.app/v1/state/nfl')
+                    .then(res => res.ok ? res.json() : null)
+                    .catch(() => null);
+
                 const [usersRes, rostersRes, ...weeksData] = await Promise.all([
                     fetch(`https://api.sleeper.app/v1/league/${leagueId}/users`),
                     fetch(`https://api.sleeper.app/v1/league/${leagueId}/rosters`),
@@ -5410,9 +5577,46 @@ if (!details.isLocked) {
 
                 sortStandingsArray(updatedStandings);
                 realmData.currentSeason.standings = updatedStandings;
+
+                const nflState = await nflStatePromise;
+                realmData.currentSeason.completedThroughWeek = computeCompletedWeek(nflState, realmData.currentSeason.year, archivedMatchups);
+                refreshLiveHistoryViews();
             } catch (err) {
                 console.error("Could not auto-pull Sleeper standings:", err);
             }
+        }
+
+        function renderStandingsTables() {
+            let allTimeArr = calculateAllTimeStandings();
+            let regArr = calculateRegularSeasonStandings();
+            let playArr = calculatePlayoffStandings();
+
+            const sortHelper = (arr, type) => {
+                let st = standingsSortState[type];
+                arr.sort((a, b) => {
+                    let valA = a[st.column], valB = b[st.column];
+                    if (typeof valA === 'string') { valA = valA.replace(/<[^>]*>/g, '').toLowerCase(); valB = valB.replace(/<[^>]*>/g, '').toLowerCase(); }
+                    if (valA < valB) return st.direction === 'asc' ? -1 : 1;
+                    if (valA > valB) return st.direction === 'asc' ? 1 : -1;
+                    return 0;
+                });
+            };
+
+            sortHelper(allTimeArr, 'alltime');
+            sortHelper(regArr, 'regular');
+            sortHelper(playArr, 'playoff');
+
+            document.getElementById('alltime-standings-body').innerHTML = allTimeArr.map(row => `
+                <tr><td><strong>${row.team}</strong></td><td>${row.wins}</td><td>${row.losses}</td><td>${row.pts.toLocaleString()}</td><td>${row.against.toLocaleString()}</td><td>${(row.winPct * 100).toFixed(1)}%</td></tr>
+            `).join('');
+
+            document.getElementById('regular-standings-body').innerHTML = regArr.map(row => `
+                <tr><td><strong>${row.team}</strong></td><td>${row.wins}</td><td>${row.losses}</td><td>${row.pts.toLocaleString()}</td><td>${row.against.toLocaleString()}</td><td>${(row.winPct * 100).toFixed(1)}%</td></tr>
+            `).join('');
+
+            document.getElementById('playoff-standings-body').innerHTML = playArr.map(row => `
+                <tr><td><strong>${row.team}</strong></td><td>${row.wins}</td><td>${row.losses}</td><td>${(row.winPct * 100).toFixed(1)}%</td></tr>
+            `).join('');
         }
 
         function renderData() {
@@ -5470,36 +5674,8 @@ if (!details.isLocked) {
                 </tr>
             `).join('');
 
-            let allTimeArr = calculateAllTimeStandings();
-            let regArr = calculateRegularSeasonStandings();
-            let playArr = calculatePlayoffStandings();
-
-            const sortHelper = (arr, type) => {
-                let st = standingsSortState[type];
-                arr.sort((a, b) => {
-                    let valA = a[st.column], valB = b[st.column];
-                    if (typeof valA === 'string') { valA = valA.replace(/<[^>]*>/g, '').toLowerCase(); valB = valB.replace(/<[^>]*>/g, '').toLowerCase(); }
-                    if (valA < valB) return st.direction === 'asc' ? -1 : 1;
-                    if (valA > valB) return st.direction === 'asc' ? 1 : -1;
-                    return 0;
-                });
-            };
-
-            sortHelper(allTimeArr, 'alltime');
-            sortHelper(regArr, 'regular');
-            sortHelper(playArr, 'playoff');
-
-            document.getElementById('alltime-standings-body').innerHTML = allTimeArr.map(row => `
-                <tr><td><strong>${row.team}</strong></td><td>${row.wins}</td><td>${row.losses}</td><td>${row.pts.toLocaleString()}</td><td>${row.against.toLocaleString()}</td><td>${(row.winPct * 100).toFixed(1)}%</td></tr>
-            `).join('');
-
-            document.getElementById('regular-standings-body').innerHTML = regArr.map(row => `
-                <tr><td><strong>${row.team}</strong></td><td>${row.wins}</td><td>${row.losses}</td><td>${row.pts.toLocaleString()}</td><td>${row.against.toLocaleString()}</td><td>${(row.winPct * 100).toFixed(1)}%</td></tr>
-            `).join('');
-
-            document.getElementById('playoff-standings-body').innerHTML = playArr.map(row => `
-                <tr><td><strong>${row.team}</strong></td><td>${row.wins}</td><td>${row.losses}</td><td>${(row.winPct * 100).toFixed(1)}%</td></tr>
-            `).join('');
+            renderStandingsTables();
+            renderLiveSeasonNotes();
 
 
             if (realmData.seasons) {
