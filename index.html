@@ -40,6 +40,7 @@
             <button class="dropdown-toggle" id="history-tab">History ▾</button>
             <div class="dropdown-content">
                 <button onclick="switchPage('h2h')">H2H Records</button>
+                <button onclick="switchPage('rivalries')">Rivalries</button>
                 <button onclick="switchPage('standings')">All Time Standings</button>
                 <button onclick="switchPage('seasons')">Season Chronicles</button>
                 <button onclick="switchPage('champions')">Hall of Champions</button>
@@ -210,6 +211,11 @@
 
             <div class="matchups-grid" id="h2h-grid"></div>
             <div class="table-container" id="h2h-matrix-container" style="display:none;"></div>
+        </section>
+
+        <!-- RIVALRIES PAGE -->
+        <section id="rivalries" class="page">
+            <div id="rivalries-content"></div>
         </section>
 
         <!-- ACCOLADES PAGE (SWAPPED BUTTON POSITIONS) -->
