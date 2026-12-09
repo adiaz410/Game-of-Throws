@@ -362,130 +362,96 @@ function filterH2H() {
     });
 }
 
-function compileH2HData() {
-    let records = {};
-
+// Every game from past seasons and the live season's finished weeks, one entry per game:
+// { year, week, a, b, scoreA, scoreB, playoff }. Ties are included (scoreA === scoreB).
+function collectAllGames() {
+    const games = [];
 
     let datasets = {};
     for (let yr in HISTORICAL_MATCHUPS) datasets[yr] = HISTORICAL_MATCHUPS[yr];
 
     if (realmData.pastSeasonDetails) {
-for (let yr in realmData.pastSeasonDetails) {
-    let details = realmData.pastSeasonDetails[yr];
-    if (details && Array.isArray(details.archivedMatchups)) {
-        datasets[yr] = details.archivedMatchups;
-    }
-}
+        for (let yr in realmData.pastSeasonDetails) {
+            let details = realmData.pastSeasonDetails[yr];
+            if (details && Array.isArray(details.archivedMatchups)) {
+                datasets[yr] = details.archivedMatchups;
+            }
+        }
     }
 
     const liveSeason = getLiveSeason();
     if (liveSeason && !(Array.isArray(datasets[liveSeason.year]) && datasets[liveSeason.year].length)) {
-datasets[liveSeason.year] = getLiveCompletedGames(liveSeason).map(g => ({
-    owner: g.a,
-    opponentOwner: g.b,
-    week: g.week,
-    score: `${g.scoreA} - ${g.scoreB}`,
-    type: g.week > REG_SEASON_WEEKS ? 'playoff' : 'reg'
-}));
+        datasets[liveSeason.year] = getLiveCompletedGames(liveSeason).map(g => ({
+            owner: g.a,
+            opponentOwner: g.b,
+            week: g.week,
+            score: `${g.scoreA} - ${g.scoreB}`,
+            type: g.week > REG_SEASON_WEEKS ? 'playoff' : 'reg'
+        }));
     }
 
     for (let yr in datasets) {
-let ds = datasets[yr];
-if (!ds || !Array.isArray(ds)) continue;
+        let ds = datasets[yr];
+        if (!ds || !Array.isArray(ds)) continue;
 
-let processedGames = new Set();
-
-// Check if dataset is raw Sleeper objects (grouped by week & matchup_id)
-let isRawSleeper = ds.length > 0 && ds[0].matchup_id !== undefined;
-
-if (isRawSleeper) {
-    let weeksMap = {};
-    ds.forEach(m => {
-        let wk = m.week;
-        let mId = m.matchup_id;
-        if (!wk || !mId) return;
-        if (!weeksMap[wk]) weeksMap[wk] = {};
-        if (!weeksMap[wk][mId]) weeksMap[wk][mId] = [];
-        weeksMap[wk][mId].push(m);
-    });
-
-    for (let wk in weeksMap) {
-        for (let mId in weeksMap[wk]) {
-            let pair = weeksMap[wk][mId];
-            if (pair.length < 2) continue;
-
-            let t1 = pair[0];
-            let t2 = pair[1];
-
-            let ownerA = getOwnerName(t1.houseName || SLEEPER_AUTO_HOUSE_MAP[t1.roster_id]);
-            let ownerB = getOwnerName(t2.houseName || SLEEPER_AUTO_HOUSE_MAP[t2.roster_id]);
-
-            if (!ownerA || !ownerB || ownerA === ownerB) continue;
-
+        let processedGames = new Set();
+        const addGame = (wk, ownerA, ownerB, scoreA, scoreB, playoff) => {
+            if (!ownerA || !ownerB || ownerA === ownerB) return;
             let sortedOwners = [ownerA.toLowerCase(), ownerB.toLowerCase()].sort();
             let gameKey = `${yr}-w${wk}-${sortedOwners[0]}-${sortedOwners[1]}`;
-            if (processedGames.has(gameKey)) continue;
+            if (processedGames.has(gameKey)) return;
             processedGames.add(gameKey);
+            games.push({ year: String(yr), week: parseInt(wk) || 0, a: ownerA, b: ownerB, scoreA, scoreB, playoff });
+        };
 
-            let scoreA = parseFloat(t1.points) || 0;
-            let scoreB = parseFloat(t2.points) || 0;
-            if (scoreA === scoreB) continue;
+        // Raw Sleeper objects (grouped by week & matchup_id)
+        let isRawSleeper = ds.length > 0 && ds[0].matchup_id !== undefined;
 
-            let actualWinner = scoreA > scoreB ? ownerA : ownerB;
-            let regPair = [ownerA, ownerB].sort((a, b) => a.localeCompare(b));
-            let k1 = regPair[0];
-            let k2 = regPair[1];
+        if (isRawSleeper) {
+            let weeksMap = {};
+            ds.forEach(m => {
+                let wk = m.week;
+                let mId = m.matchup_id;
+                if (!wk || !mId) return;
+                if (!weeksMap[wk]) weeksMap[wk] = {};
+                if (!weeksMap[wk][mId]) weeksMap[wk][mId] = [];
+                weeksMap[wk][mId].push(m);
+            });
 
-            let matchedBowlTitle = getBowlTitle(ownerA, ownerB);
-
-            if (!records[k1]) records[k1] = {};
-            if (!records[k1][k2]) {
-                records[k1][k2] = { 
-                    k1RegW: 0, k1RegL: 0, k1PlayW: 0, k1PlayL: 0,
-                    k2RegW: 0, k2RegL: 0, k2PlayW: 0, k2PlayL: 0,
-                    bowlName: matchedBowlTitle
-                };
-            } else if (matchedBowlTitle && !records[k1][k2].bowlName) {
-                records[k1][k2].bowlName = matchedBowlTitle;
+            for (let wk in weeksMap) {
+                for (let mId in weeksMap[wk]) {
+                    let pair = weeksMap[wk][mId];
+                    if (pair.length < 2) continue;
+                    let t1 = pair[0];
+                    let t2 = pair[1];
+                    let ownerA = getOwnerName(t1.houseName || SLEEPER_AUTO_HOUSE_MAP[t1.roster_id]);
+                    let ownerB = getOwnerName(t2.houseName || SLEEPER_AUTO_HOUSE_MAP[t2.roster_id]);
+                    addGame(wk, ownerA, ownerB, parseFloat(t1.points) || 0, parseFloat(t2.points) || 0, parseInt(wk) >= 15);
+                }
             }
-
-            let stat = records[k1][k2];
-            let isPlayoff = parseInt(wk) >= 15;
-            let k1IsWinner = (actualWinner.toLowerCase() === k1.toLowerCase());
-
-            if (k1IsWinner) {
-                if (isPlayoff) { stat.k1PlayW++; stat.k2PlayL++; }
-                else { stat.k1RegW++; stat.k2RegL++; }
-            } else {
-                if (isPlayoff) { stat.k2PlayW++; stat.k1PlayL++; }
-                else { stat.k2RegW++; stat.k1RegL++; }
-            }
+        } else {
+            // Manual or preloaded datasets (like the 2019-2025 files in /data)
+            ds.forEach(m => {
+                let wk = m.week;
+                let parts = m.score ? m.score.split(" - ") : [0, 0];
+                let matchType = m.type || "reg";
+                let playoff = String(matchType).toLowerCase().includes("playoff") || parseInt(wk) >= 15;
+                addGame(wk, getOwnerName(m.owner), getOwnerName(m.opponentOwner), parseFloat(parts[0]) || 0, parseFloat(parts[1]) || 0, playoff);
+            });
         }
     }
-} else {
-    // Handle manual or preloaded datasets (like 2019-2025 static arrays)
-    ds.forEach(m => {
-        let ownerA = getOwnerName(m.owner);
-        let ownerB = getOwnerName(m.opponentOwner);
-        let wk = m.week;
-        let matchType = m.type || "reg";
+    return games;
+}
 
-        if (!ownerA || !ownerB || ownerA === ownerB) return;
+function compileH2HData() {
+    let records = {};
 
-        let sortedOwners = [ownerA.toLowerCase(), ownerB.toLowerCase()].sort();
-        let gameKey = `${yr}-w${wk}-${sortedOwners[0]}-${sortedOwners[1]}`;
-
-        if (processedGames.has(gameKey)) return;
-        processedGames.add(gameKey);
-
-        let parts = m.score ? m.score.split(" - ") : [0, 0];
-        let scoreA = parseFloat(parts[0]) || 0;
-        let scoreB = parseFloat(parts[1]) || 0;
-
+    collectAllGames().forEach(g => {
+        let { a: ownerA, b: ownerB, scoreA, scoreB } = g;
         if (scoreA === scoreB) return;
 
         let actualWinner = scoreA > scoreB ? ownerA : ownerB;
-        let regPair = [ownerA, ownerB].sort((a, b) => a.localeCompare(b));
+        let regPair = [ownerA, ownerB].sort((x, y) => x.localeCompare(y));
         let k1 = regPair[0];
         let k2 = regPair[1];
 
@@ -493,7 +459,7 @@ if (isRawSleeper) {
 
         if (!records[k1]) records[k1] = {};
         if (!records[k1][k2]) {
-            records[k1][k2] = { 
+            records[k1][k2] = {
                 k1RegW: 0, k1RegL: 0, k1PlayW: 0, k1PlayL: 0,
                 k2RegW: 0, k2RegL: 0, k2PlayW: 0, k2PlayL: 0,
                 bowlName: matchedBowlTitle
@@ -503,35 +469,266 @@ if (isRawSleeper) {
         }
 
         let stat = records[k1][k2];
-        let isPlayoff = String(matchType).toLowerCase().includes("playoff") || parseInt(wk) >= 15;
         let k1IsWinner = (actualWinner.toLowerCase() === k1.toLowerCase());
 
         if (k1IsWinner) {
-            if (isPlayoff) { stat.k1PlayW++; stat.k2PlayL++; }
+            if (g.playoff) { stat.k1PlayW++; stat.k2PlayL++; }
             else { stat.k1RegW++; stat.k2RegL++; }
         } else {
-            if (isPlayoff) { stat.k2PlayW++; stat.k1PlayL++; }
+            if (g.playoff) { stat.k2PlayW++; stat.k1PlayL++; }
             else { stat.k2RegW++; stat.k1RegL++; }
         }
     });
-}
-    }
 
     let flattenedRecords = {};
     for (let k1 in records) {
-for (let k2 in records[k1]) {
-    let data = records[k1][k2];
-    if (!flattenedRecords[k1]) flattenedRecords[k1] = {};
-    if (!flattenedRecords[k2]) flattenedRecords[k2] = {};
+        for (let k2 in records[k1]) {
+            let data = records[k1][k2];
+            if (!flattenedRecords[k1]) flattenedRecords[k1] = {};
+            if (!flattenedRecords[k2]) flattenedRecords[k2] = {};
 
-    let sharedBowlName = data.bowlName || "";
+            let sharedBowlName = data.bowlName || "";
 
-    flattenedRecords[k1][k2] = { regW: data.k1RegW, regL: data.k1RegL, playW: data.k1PlayW, playL: data.k1PlayL, bowlName: sharedBowlName };
-    flattenedRecords[k2][k1] = { regW: data.k2RegW, regL: data.k2RegL, playW: data.k2PlayW, playL: data.k2PlayL, bowlName: sharedBowlName };
-}
+            flattenedRecords[k1][k2] = { regW: data.k1RegW, regL: data.k1RegL, playW: data.k1PlayW, playL: data.k1PlayL, bowlName: sharedBowlName };
+            flattenedRecords[k2][k1] = { regW: data.k2RegW, regL: data.k2RegL, playW: data.k2PlayW, playL: data.k2PlayL, bowlName: sharedBowlName };
+        }
     }
 
     return flattenedRecords;
+}
+
+// ---------- Rivalries (the named Bowl games) ----------
+// URL-friendly house name: "Couple (JM/G)" -> "couple-jm-g"
+function houseSlug(name) {
+    return String(name).trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+}
+
+function matchupRoute(houseA, houseB) {
+    return `matchup/${houseSlug(houseA)}-vs-${houseSlug(houseB)}`;
+}
+
+// Opens the page for any two houses (Bowl or not)
+function openMatchup(houseA, houseB) {
+    switchPage(matchupRoute(houseA, houseB));
+}
+
+// Opens a Bowl's page by its name
+function openRivalry(bowlName) {
+    const bowl = BOWL_GAMES.find(([, , name]) => name === bowlName);
+    if (bowl) openMatchup(bowl[0], bowl[1]);
+}
+
+function renderMatchupPage(param) {
+    const container = document.getElementById('matchup-content');
+    if (!container) return;
+    const allGames = collectAllGames();
+    const names = new Set(HOUSES.map(h => h.name));
+    getAvailableTeams().forEach(t => t && names.add(t.trim()));
+    allGames.forEach(g => { names.add(g.a); names.add(g.b); });
+    const bySlug = {};
+    names.forEach(n => { bySlug[houseSlug(n)] = n; });
+
+    const parts = String(param || '').split('-vs-');
+    const houseA = parts.length === 2 ? bySlug[parts[0]] : null;
+    const houseB = parts.length === 2 ? bySlug[parts[1]] : null;
+    if (!houseA || !houseB || houseA === houseB) {
+        container.innerHTML = `
+            <div class="riv-toolbar"><button class="action-btn" onclick="switchPage('h2h')">← H2H Records</button></div>
+            <p style="color:var(--text-muted);">That matchup couldn't be found. Pick one from the H2H Records page.</p>`;
+        return;
+    }
+    const stats = buildRivalryStats(houseA, houseB, allGames);
+    stats.name = getBowlTitle(houseA, houseB);
+    container.innerHTML = renderRivalryDetail(stats);
+}
+
+// Shares (phones) or copies (computers) the link to the matchup being viewed
+async function shareMatchup(btn, title) {
+    const url = window.location.href.split('#')[0] + window.location.hash;
+    if (navigator.share) {
+        try { await navigator.share({ title, text: title, url }); } catch (e) { /* cancelled */ }
+        return;
+    }
+    try {
+        await navigator.clipboard.writeText(url);
+        const old = btn.textContent;
+        btn.textContent = '✓ Link copied';
+        btn.classList.add('active');
+        setTimeout(() => { btn.textContent = old; btn.classList.remove('active'); }, 2000);
+    } catch (e) {
+        prompt('Copy this link:', url);
+    }
+}
+
+function getHouseBanner(name) {
+    const house = HOUSES.find(h => h.banner && h.name.toLowerCase() === String(name).trim().toLowerCase());
+    return house ? house.banner : '';
+}
+
+const PLAYOFF_ROUND_NAMES = { 15: 'Quarterfinal', 16: 'Semifinal', 17: 'Final' };
+
+// Everything about one rivalry, from house A's point of view.
+function buildRivalryStats(houseA, houseB, allGames) {
+    const lowA = houseA.toLowerCase(), lowB = houseB.toLowerCase();
+    const games = allGames
+        .filter(g => {
+            const x = g.a.toLowerCase(), y = g.b.toLowerCase();
+            return (x === lowA && y === lowB) || (x === lowB && y === lowA);
+        })
+        .map(g => {
+            const aFirst = g.a.toLowerCase() === lowA;
+            const ptsA = aFirst ? g.scoreA : g.scoreB, ptsB = aFirst ? g.scoreB : g.scoreA;
+            return { year: g.year, week: g.week, playoff: g.playoff, ptsA, ptsB,
+                     winner: ptsA > ptsB ? 'A' : ptsB > ptsA ? 'B' : 'T', margin: Math.abs(ptsA - ptsB), total: ptsA + ptsB };
+        })
+        .sort((x, y) => (parseInt(y.year) - parseInt(x.year)) || (y.week - x.week)); // newest first
+
+    const st = { houseA, houseB, games, wA: 0, wB: 0, ties: 0, regA: 0, regB: 0, poA: 0, poB: 0, ptsA: 0, ptsB: 0 };
+    games.forEach(g => {
+        st.ptsA += g.ptsA; st.ptsB += g.ptsB;
+        if (g.winner === 'T') { st.ties++; return; }
+        const a = g.winner === 'A';
+        if (a) st.wA++; else st.wB++;
+        if (g.playoff) { if (a) st.poA++; else st.poB++; } else { if (a) st.regA++; else st.regB++; }
+    });
+
+    // Current streak (from the latest game back) and longest streak for each side
+    st.streak = null;
+    for (const g of games) {
+        if (g.winner === 'T') break;
+        if (!st.streak) st.streak = { who: g.winner, n: 1 };
+        else if (st.streak.who === g.winner) st.streak.n++;
+        else break;
+    }
+    st.longest = { A: 0, B: 0 };
+    let run = { who: null, n: 0 };
+    [...games].reverse().forEach(g => {
+        if (g.winner === 'T') { run = { who: null, n: 0 }; return; }
+        run = run.who === g.winner ? { who: g.winner, n: run.n + 1 } : { who: g.winner, n: 1 };
+        st.longest[g.winner] = Math.max(st.longest[g.winner], run.n);
+    });
+
+    const decided = games.filter(g => g.winner !== 'T');
+    const pick = (list, fn) => list.reduce((best, g) => (!best || fn(g, best)) ? g : best, null);
+    st.blowout = pick(decided, (g, b) => g.margin > b.margin);
+    st.closest = pick(decided, (g, b) => g.margin < b.margin);
+    st.shootout = pick(games, (g, b) => g.total > b.total);
+    st.highA = pick(games, (g, b) => g.ptsA > b.ptsA);
+    st.highB = pick(games, (g, b) => g.ptsB > b.ptsB);
+    return st;
+}
+
+function rivalryWeekLabel(g) {
+    return g.playoff ? (PLAYOFF_ROUND_NAMES[g.week] || 'Playoffs') : `Week ${g.week}`;
+}
+
+function rivalryGameLine(st, g) {
+    if (!g) return '—';
+    const w = g.winner === 'A' ? st.houseA : g.winner === 'B' ? st.houseB : 'Tie';
+    return `<strong>${w}</strong> ${Math.max(g.ptsA, g.ptsB).toFixed(2)} – ${Math.min(g.ptsA, g.ptsB).toFixed(2)} <span class="riv-when">${g.year} · ${rivalryWeekLabel(g)}</span>`;
+}
+
+function rivalrySeriesText(st) {
+    if (st.wA === st.wB) return `Series tied ${st.wA}–${st.wB}`;
+    return st.wA > st.wB ? `${st.houseA} leads ${st.wA}–${st.wB}` : `${st.houseB} leads ${st.wB}–${st.wA}`;
+}
+
+function renderRivalries() {
+    const container = document.getElementById('rivalries-content');
+    if (!container) return;
+    const allGames = collectAllGames();
+    const rivalries = BOWL_GAMES.map(([a, b, name]) => ({ name, ...buildRivalryStats(a, b, allGames) }));
+
+    const cards = rivalries
+        .sort((x, y) => (isActiveHouse(y.houseA) && isActiveHouse(y.houseB)) - (isActiveHouse(x.houseA) && isActiveHouse(x.houseB)) || y.games.length - x.games.length)
+        .map(r => {
+            const dormant = !(isActiveHouse(r.houseA) && isActiveHouse(r.houseB));
+            const last = r.games[0];
+            const leader = r.wA > r.wB ? 'A' : r.wB > r.wA ? 'B' : null;
+            const streak = r.streak && r.streak.n >= 2 ? `<span class="riv-chip">🔥 ${r.streak.who === 'A' ? r.houseA : r.houseB} W${r.streak.n}</span>` : '';
+            return `
+            <button class="riv-card ${dormant ? 'dormant' : ''}" onclick="openMatchup('${r.houseA.replace(/'/g, "\\'")}', '${r.houseB.replace(/'/g, "\\'")}')">
+                <div class="riv-card-name">${r.name}${dormant ? ' <span class="riv-chip muted">Dormant</span>' : ''}</div>
+                <div class="riv-card-houses">
+                    <div class="riv-side ${leader === 'A' ? 'lead' : ''}"><img src="${getHouseBanner(r.houseA)}" alt=""><span>${r.houseA}</span><b>${r.wA}</b></div>
+                    <div class="riv-vs">vs</div>
+                    <div class="riv-side ${leader === 'B' ? 'lead' : ''}"><b>${r.wB}</b><span>${r.houseB}</span><img src="${getHouseBanner(r.houseB)}" alt=""></div>
+                </div>
+                <div class="riv-card-foot">
+                    <span>${r.games.length ? `${r.games.length} meeting${r.games.length === 1 ? '' : 's'}${r.ties ? ` · ${r.ties} tie${r.ties === 1 ? '' : 's'}` : ''}` : 'No meetings yet'}</span>
+                    ${streak}
+                </div>
+                ${last ? `<div class="riv-card-last">Last: ${rivalryGameLine(r, last)}</div>` : ''}
+            </button>`;
+        }).join('');
+
+    container.innerHTML = `
+        <div class="page-header"><h2>Rivalries</h2></div>
+        <p class="riv-intro">The realm's sworn feuds. Pick a Bowl to see its full history. Every other matchup has a page too: open it from H2H Records.</p>
+        <div class="riv-grid">${cards}</div>`;
+}
+
+function renderRivalryDetail(r) {
+    const n = r.games.length;
+    const avgA = n ? (r.ptsA / n).toFixed(2) : '—', avgB = n ? (r.ptsB / n).toFixed(2) : '—';
+    const pct = (r.wA + r.wB) ? Math.round(100 * r.wA / (r.wA + r.wB)) : 50;
+    const streak = r.streak ? `${r.streak.who === 'A' ? r.houseA : r.houseB} has won ${r.streak.n} straight` : 'No streak';
+    const fact = (label, html) => `<div class="riv-fact"><span>${label}</span><div>${html}</div></div>`;
+
+    const rows = r.games.map(g => {
+        const w = g.winner === 'A' ? r.houseA : g.winner === 'B' ? r.houseB : 'Tie';
+        return `
+            <tr class="${g.playoff ? 'riv-playoff' : ''}">
+                <td>${g.year}</td>
+                <td>${rivalryWeekLabel(g)}${g.playoff ? ' <span class="riv-chip">Playoffs</span>' : ''}</td>
+                <td><strong>${w === 'Tie' ? 'Tie' : formatNameWithBanner(w)}</strong></td>
+                <td class="num ${g.winner === 'A' ? 'win' : ''}">${g.ptsA.toFixed(2)}</td>
+                <td class="num ${g.winner === 'B' ? 'win' : ''}">${g.ptsB.toFixed(2)}</td>
+                <td class="num">${g.margin.toFixed(2)}</td>
+            </tr>`;
+    }).join('');
+
+    const title = r.name ? r.name : `${r.houseA} vs ${r.houseB}`;
+    const shareTitle = `${title}: ${n ? rivalrySeriesText(r) : 'yet to meet'}`;
+    return `
+        <div class="riv-toolbar">
+            ${r.name ? `<button class="action-btn" onclick="switchPage('rivalries')">← All Rivalries</button>` : `<button class="action-btn" onclick="switchPage('h2h')">← H2H Records</button>`}
+            <button class="action-btn" onclick="shareMatchup(this, '${shareTitle.replace(/'/g, "\\'").replace(/"/g, '&quot;')}')">🔗 Share</button>
+        </div>
+        <div class="riv-hero">
+            <div class="riv-hero-name">${r.name ? `⚔️ ${r.name} ⚔️` : `${r.houseA} <span class="riv-hero-vs">vs</span> ${r.houseB}`}</div>
+            <div class="riv-hero-row">
+                <div class="riv-hero-side"><img src="${getHouseBanner(r.houseA)}" alt=""><span>${r.houseA}</span></div>
+                <div class="riv-hero-score"><b class="${r.wA > r.wB ? 'lead' : ''}">${r.wA}</b><i>–</i><b class="${r.wB > r.wA ? 'lead' : ''}">${r.wB}</b></div>
+                <div class="riv-hero-side"><img src="${getHouseBanner(r.houseB)}" alt=""><span>${r.houseB}</span></div>
+            </div>
+            <div class="riv-hero-sub">${n ? rivalrySeriesText(r) : 'These houses have yet to meet'}${r.ties ? ` · ${r.ties} tie${r.ties === 1 ? '' : 's'}` : ''}</div>
+            <div class="riv-bar"><div class="${r.wA > r.wB ? 'lead' : ''}" style="width:${pct}%"></div><div class="${r.wB > r.wA ? 'lead' : ''}" style="width:${100 - pct}%"></div></div>
+        </div>
+
+        <div class="riv-stats">
+            <div class="riv-stat"><span>Regular season</span><b>${r.regA}–${r.regB}</b></div>
+            <div class="riv-stat"><span>Playoffs</span><b>${r.poA}–${r.poB}</b></div>
+            <div class="riv-stat"><span>Avg. points</span><b>${avgA} – ${avgB}</b></div>
+            <div class="riv-stat"><span>Current streak</span><b>${streak}</b></div>
+            <div class="riv-stat"><span>Longest streak</span><b>${r.houseA} ${r.longest.A} · ${r.houseB} ${r.longest.B}</b></div>
+        </div>
+
+        <div class="riv-facts">
+            ${fact('Biggest blowout', r.blowout ? `${rivalryGameLine(r, r.blowout)} <em>by ${r.blowout.margin.toFixed(2)}</em>` : '—')}
+            ${fact('Closest game', r.closest ? `${rivalryGameLine(r, r.closest)} <em>by ${r.closest.margin.toFixed(2)}</em>` : '—')}
+            ${fact('Highest-scoring game', r.shootout ? `${rivalryGameLine(r, r.shootout)} <em>${r.shootout.total.toFixed(2)} combined</em>` : '—')}
+            ${fact(`${r.houseA}'s best score`, r.highA ? `<strong>${r.highA.ptsA.toFixed(2)}</strong> <span class="riv-when">${r.highA.year} · ${rivalryWeekLabel(r.highA)}</span>` : '—')}
+            ${fact(`${r.houseB}'s best score`, r.highB ? `<strong>${r.highB.ptsB.toFixed(2)}</strong> <span class="riv-when">${r.highB.year} · ${rivalryWeekLabel(r.highB)}</span>` : '—')}
+        </div>
+
+        <h3 class="profile-section-title">Every Meeting</h3>
+        <div class="table-container table-compact">
+            <table class="riv-log">
+                <thead><tr><th>Season</th><th>Week</th><th>Winner</th><th class="num">${r.houseA}</th><th class="num">${r.houseB}</th><th class="num">Margin</th></tr></thead>
+                <tbody>${rows || '<tr><td colspan="6">No meetings yet.</td></tr>'}</tbody>
+            </table>
+        </div>`;
 }
 
 function renderH2H() {
@@ -613,7 +810,7 @@ matchupsList.forEach(m => {
     let colorT2 = t2TotalW > t1TotalW ? '#c5a059' : 'var(--text-main)';
 
     let bowlHtml = bowlName.trim() !== "" 
-        ? `<div class="bowl-title">⚔️ ${bowlName} ⚔️</div>` : '';
+        ? `<button class="bowl-title bowl-link" onclick="openMatchup('${t1.replace(/'/g, "\\'")}', '${t2.replace(/'/g, "\\'")}')" title="Open rivalry page">⚔️ ${bowlName} ⚔️</button>` : '';
 
     cardsHtml += `
         <div class="duel-card ${leaderClass}">
@@ -631,7 +828,10 @@ matchupsList.forEach(m => {
                     <strong style="color:${colorT2};">${t2TotalW}</strong>
                 </div>
             </div>
-            <button class="expand-toggle-btn" onclick="toggleCardExpansion(this)">▼ View Breakdown</button>
+            <div class="duel-card-actions">
+                <button class="expand-toggle-btn" onclick="toggleCardExpansion(this)">▼ Breakdown</button>
+                <button class="expand-toggle-btn" onclick="openMatchup('${t1.replace(/'/g, "\\'")}', '${t2.replace(/'/g, "\\'")}')">Matchup →</button>
+            </div>
             <div class="duel-details-container">
                 <div style="font-size: 0.8rem; font-family:'Cinzel',serif; color:var(--border-gold); text-align:center; border-bottom:1px dashed var(--line); padding-bottom:0.3rem;">Regular & Playoff Splits</div>
                 <div style="display:flex; justify-content:space-between; font-size:0.85rem; padding: 0.2rem 0;">
@@ -664,7 +864,7 @@ let matrixRows = activeTeams.map(rowTeam => {
         let totalW = entry.regW + entry.playW;
         let totalL = entry.regL + entry.playL;
         let cls = totalW > totalL ? 'matrix-cell-win' : (totalL > totalW ? 'matrix-cell-loss' : 'matrix-cell-tie');
-        return `<td class="${cls}">${totalW}–${totalL}</td>`;
+        return `<td class="${cls} matrix-link" onclick="openMatchup('${rowTeam.replace(/'/g, "\\'")}', '${colTeam.replace(/'/g, "\\'")}')" title="${rowTeam} vs ${colTeam}">${totalW}–${totalL}</td>`;
     }).join('');
 
     return `<tr><th><strong>${formatNameWithBanner(rowTeam)}</strong></th>${cells}</tr>`;
@@ -776,11 +976,15 @@ async function concludeCurrentSeason() {
 }
 
 const teamsPages = ['teams', 'rankings', 'team-profiles'];
-const historyPages = ['h2h', 'standings', 'seasons', 'champions', 'accolades'];
+const historyPages = ['h2h', 'rivalries', 'matchup', 'standings', 'seasons', 'champions', 'accolades'];
 
-function switchPage(pageId) {
+function switchPage(route) {
+    // A route can carry a detail after a slash, e.g. "matchup/aaron-vs-andrew"
+    const slash = route.indexOf('/');
+    const pageId = slash === -1 ? route : route.slice(0, slash);
+    const routeParam = slash === -1 ? '' : decodeURIComponent(route.slice(slash + 1));
     activePageId = pageId;
-    window.location.hash = `#/${pageId}`;
+    window.location.hash = `#/${route}`;
     window.scrollTo(0, 0);
     
     document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
@@ -808,6 +1012,10 @@ function switchPage(pageId) {
         renderGazette();
     } else if (pageId === 'h2h') {
         renderH2H();
+    } else if (pageId === 'rivalries') {
+        renderRivalries();
+    } else if (pageId === 'matchup') {
+        renderMatchupPage(routeParam);
     }
 }
 
@@ -847,7 +1055,8 @@ function toggleShowAllHouses(page) {
 function toggleCardExpansion(btn) {
     const card = btn.closest('.duel-card');
     card.classList.toggle('expanded');
-    btn.textContent = card.classList.contains('expanded') ? '▲ Hide Breakdown' : '▼ View Breakdown';
+    const toggle = card.querySelector('.expand-toggle-btn');
+    if (toggle) toggle.textContent = card.classList.contains('expanded') ? '▲ Breakdown' : '▼ Breakdown';
 }
 
 function sortStandingsArray(standingsArr) {
