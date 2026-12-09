@@ -2344,7 +2344,7 @@ if (!details.isLocked) {
                     </div>
                 </div>
                 <h3 style="font-family:'Cinzel',serif; color:var(--border-gold); margin: 2rem 0 1rem 0;">Season Standings</h3>
-                <div class="table-container">
+                <div class="table-container table-compact">
                     <table>
                         <thead>
                             <tr><th>Rank</th><th>House / Owner</th><th>Team Name</th><th>W</th><th>L</th><th>Points</th><th>Against</th><th>Diff.</th></tr>
@@ -2485,7 +2485,7 @@ function renderCurrentSeasonDisplay() {
     document.getElementById('current-season-display').innerHTML = `
         ${bracketDisplayHtml}
         <h3 style="font-family:'Cinzel',serif; color:var(--border-gold); margin: 2rem 0 1rem 0;">Season Standings</h3>
-        <div class="table-container">
+        <div class="table-container table-compact">
             <table>
                 <thead>
                     <tr><th>Rank</th><th>House / Owner</th><th>Team Name</th><th>W</th><th>L</th><th>Points</th><th>Against</th><th>Diff.</th></tr>

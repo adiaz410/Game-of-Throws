@@ -1196,19 +1196,39 @@ tr:hover td { background: #1a1d24 !important; }
     100% { box-shadow: 0 0 0 0 rgba(82, 196, 120, 0); }
 }
 
-/* ---------- Accolades: compact tables ---------- */
-#accolades th, #accolades td {
+/* ---------- Compact tables (accolades & standings) ---------- */
+.table-compact th, .table-compact td {
     padding: 0.5rem 0.85rem;
     font-size: 0.82rem;
 }
+.table-compact .name-with-banner { gap: 4px; }
+.table-compact .name-banner-icon { width: 22px; height: 30px; }
+
+/* Accolades: name column fixed, value on one line at the right */
 #accolades td:first-child { width: 36%; }
 #accolades th:last-child, #accolades td:last-child {
     width: 1%;
     text-align: right;
     white-space: nowrap;
 }
-#accolades .name-with-banner { gap: 4px; }
-#accolades .name-banner-icon { width: 22px; height: 30px; }
+
+/* ---------- Compact playoff brackets ---------- */
+.bracket-container {
+    max-width: 820px !important;
+    padding: 0.75rem !important;
+    gap: 0.6rem !important;
+}
+.bracket-round { min-width: 150px !important; gap: 0.35rem !important; }
+.bracket-round-title { margin-bottom: 0.25rem !important; }
+.bracket-matchup { padding: 0.2rem !important; margin-bottom: 0.15rem !important; }
+.bracket-team {
+    padding: 0.25rem 0.45rem !important;
+    font-size: 0.75rem !important;
+    min-height: 26px;
+}
+.bracket-team .name-with-banner { gap: 4px; }
+.bracket-team .name-banner-icon { width: 16px; height: 22px; }
+.bracket-score { font-size: 0.72rem; font-variant-numeric: tabular-nums; }
 
 /* ---------- Responsive ---------- */
 @media (max-width: 760px) {
