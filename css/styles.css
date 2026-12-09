@@ -1343,3 +1343,18 @@ tr:hover td { background: #1a1d24 !important; }
 .game-tag.final { color: var(--border-gold); border-color: var(--border-gold); background: rgba(197, 160, 89, 0.08); }
 .duel-status { display: flex; justify-content: center; margin-bottom: 0.4rem; }
 .bracket-game-status { display: flex; justify-content: flex-end; margin-bottom: 0.25rem; }
+
+/* ---- Weekly matchup score box (both scores side by side in one box) ---- */
+.duel-stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+    background: var(--surface-sunken);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 0.6rem 0.75rem;
+}
+.duel-stats .duel-stat-box { padding: 0 !important; }
+.duel-stats .duel-stat-box > div { margin-top: 0 !important; font-variant-numeric: tabular-nums; }
+.duel-stats .duel-stat-box:first-child { text-align: left; border-right: 1px solid var(--line); }
+.duel-stats .duel-stat-box:last-child { text-align: right; }
