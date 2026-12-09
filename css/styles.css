@@ -1447,3 +1447,14 @@ button.bowl-title.bowl-link:hover { background: rgba(255, 77, 79, 0.18); }
     .riv-hero-side img { width: 40px; height: 56px; }
     .riv-log th:nth-child(6), .riv-log td:nth-child(6) { display: none; }
 }
+
+/* ---- Matchup pages: toolbar, links from H2H ---- */
+.riv-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; margin-bottom: 1rem; }
+.riv-hero-vs { font-family: var(--font-ui); font-size: 0.7rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.12em; margin: 0 0.4rem; vertical-align: middle; }
+.duel-card-actions { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-top: auto; border-top: 1px solid var(--line); }
+.duel-card-actions .expand-toggle-btn { border-top: none; margin-top: 0; }
+.duel-card-actions .expand-toggle-btn:last-child { color: var(--text-muted); }
+.duel-card-actions .expand-toggle-btn:last-child:hover { color: var(--gold-bright); }
+.matrix-table td.matrix-link { cursor: pointer; }
+.matrix-table td.matrix-link:hover { background: rgba(201, 164, 92, 0.12); text-decoration: underline; }
+.duel-card-actions .expand-toggle-btn { white-space: nowrap; }

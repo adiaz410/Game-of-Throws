@@ -498,18 +498,66 @@ function compileH2HData() {
 }
 
 // ---------- Rivalries (the named Bowl games) ----------
-let selectedRivalry = null; // bowl name, or null for the list
-
-function openRivalry(bowlName) {
-    selectedRivalry = bowlName;
-    switchPage('rivalries');
-    window.scrollTo(0, 0);
+// URL-friendly house name: "Couple (JM/G)" -> "couple-jm-g"
+function houseSlug(name) {
+    return String(name).trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 }
 
-function closeRivalry() {
-    selectedRivalry = null;
-    renderRivalries();
-    window.scrollTo(0, 0);
+function matchupRoute(houseA, houseB) {
+    return `matchup/${houseSlug(houseA)}-vs-${houseSlug(houseB)}`;
+}
+
+// Opens the page for any two houses (Bowl or not)
+function openMatchup(houseA, houseB) {
+    switchPage(matchupRoute(houseA, houseB));
+}
+
+// Opens a Bowl's page by its name
+function openRivalry(bowlName) {
+    const bowl = BOWL_GAMES.find(([, , name]) => name === bowlName);
+    if (bowl) openMatchup(bowl[0], bowl[1]);
+}
+
+function renderMatchupPage(param) {
+    const container = document.getElementById('matchup-content');
+    if (!container) return;
+    const allGames = collectAllGames();
+    const names = new Set(HOUSES.map(h => h.name));
+    getAvailableTeams().forEach(t => t && names.add(t.trim()));
+    allGames.forEach(g => { names.add(g.a); names.add(g.b); });
+    const bySlug = {};
+    names.forEach(n => { bySlug[houseSlug(n)] = n; });
+
+    const parts = String(param || '').split('-vs-');
+    const houseA = parts.length === 2 ? bySlug[parts[0]] : null;
+    const houseB = parts.length === 2 ? bySlug[parts[1]] : null;
+    if (!houseA || !houseB || houseA === houseB) {
+        container.innerHTML = `
+            <div class="riv-toolbar"><button class="action-btn" onclick="switchPage('h2h')">← H2H Records</button></div>
+            <p style="color:var(--text-muted);">That matchup couldn't be found. Pick one from the H2H Records page.</p>`;
+        return;
+    }
+    const stats = buildRivalryStats(houseA, houseB, allGames);
+    stats.name = getBowlTitle(houseA, houseB);
+    container.innerHTML = renderRivalryDetail(stats);
+}
+
+// Shares (phones) or copies (computers) the link to the matchup being viewed
+async function shareMatchup(btn, title) {
+    const url = window.location.href.split('#')[0] + window.location.hash;
+    if (navigator.share) {
+        try { await navigator.share({ title, text: title, url }); } catch (e) { /* cancelled */ }
+        return;
+    }
+    try {
+        await navigator.clipboard.writeText(url);
+        const old = btn.textContent;
+        btn.textContent = '✓ Link copied';
+        btn.classList.add('active');
+        setTimeout(() => { btn.textContent = old; btn.classList.remove('active'); }, 2000);
+    } catch (e) {
+        prompt('Copy this link:', url);
+    }
 }
 
 function getHouseBanner(name) {
@@ -591,9 +639,6 @@ function renderRivalries() {
     const allGames = collectAllGames();
     const rivalries = BOWL_GAMES.map(([a, b, name]) => ({ name, ...buildRivalryStats(a, b, allGames) }));
 
-    const selected = selectedRivalry && rivalries.find(r => r.name === selectedRivalry);
-    if (selected) { container.innerHTML = renderRivalryDetail(selected); return; }
-
     const cards = rivalries
         .sort((x, y) => (isActiveHouse(y.houseA) && isActiveHouse(y.houseB)) - (isActiveHouse(x.houseA) && isActiveHouse(x.houseB)) || y.games.length - x.games.length)
         .map(r => {
@@ -602,7 +647,7 @@ function renderRivalries() {
             const leader = r.wA > r.wB ? 'A' : r.wB > r.wA ? 'B' : null;
             const streak = r.streak && r.streak.n >= 2 ? `<span class="riv-chip">🔥 ${r.streak.who === 'A' ? r.houseA : r.houseB} W${r.streak.n}</span>` : '';
             return `
-            <button class="riv-card ${dormant ? 'dormant' : ''}" onclick="openRivalry('${r.name.replace(/'/g, "\\'")}')">
+            <button class="riv-card ${dormant ? 'dormant' : ''}" onclick="openMatchup('${r.houseA.replace(/'/g, "\\'")}', '${r.houseB.replace(/'/g, "\\'")}')">
                 <div class="riv-card-name">${r.name}${dormant ? ' <span class="riv-chip muted">Dormant</span>' : ''}</div>
                 <div class="riv-card-houses">
                     <div class="riv-side ${leader === 'A' ? 'lead' : ''}"><img src="${getHouseBanner(r.houseA)}" alt=""><span>${r.houseA}</span><b>${r.wA}</b></div>
@@ -619,7 +664,7 @@ function renderRivalries() {
 
     container.innerHTML = `
         <div class="page-header"><h2>Rivalries</h2></div>
-        <p class="riv-intro">The realm's sworn feuds. Pick a Bowl to see its full history.</p>
+        <p class="riv-intro">The realm's sworn feuds. Pick a Bowl to see its full history. Every other matchup has a page too: open it from H2H Records.</p>
         <div class="riv-grid">${cards}</div>`;
 }
 
@@ -643,10 +688,15 @@ function renderRivalryDetail(r) {
             </tr>`;
     }).join('');
 
+    const title = r.name ? r.name : `${r.houseA} vs ${r.houseB}`;
+    const shareTitle = `${title}: ${n ? rivalrySeriesText(r) : 'yet to meet'}`;
     return `
-        <button class="action-btn riv-back" onclick="closeRivalry()">← All Rivalries</button>
+        <div class="riv-toolbar">
+            ${r.name ? `<button class="action-btn" onclick="switchPage('rivalries')">← All Rivalries</button>` : `<button class="action-btn" onclick="switchPage('h2h')">← H2H Records</button>`}
+            <button class="action-btn" onclick="shareMatchup(this, '${shareTitle.replace(/'/g, "\\'").replace(/"/g, '&quot;')}')">🔗 Share</button>
+        </div>
         <div class="riv-hero">
-            <div class="riv-hero-name">⚔️ ${r.name} ⚔️</div>
+            <div class="riv-hero-name">${r.name ? `⚔️ ${r.name} ⚔️` : `${r.houseA} <span class="riv-hero-vs">vs</span> ${r.houseB}`}</div>
             <div class="riv-hero-row">
                 <div class="riv-hero-side"><img src="${getHouseBanner(r.houseA)}" alt=""><span>${r.houseA}</span></div>
                 <div class="riv-hero-score"><b class="${r.wA > r.wB ? 'lead' : ''}">${r.wA}</b><i>–</i><b class="${r.wB > r.wA ? 'lead' : ''}">${r.wB}</b></div>
@@ -760,7 +810,7 @@ matchupsList.forEach(m => {
     let colorT2 = t2TotalW > t1TotalW ? '#c5a059' : 'var(--text-main)';
 
     let bowlHtml = bowlName.trim() !== "" 
-        ? `<button class="bowl-title bowl-link" onclick="openRivalry('${bowlName.replace(/'/g, "\\'")}')" title="Open rivalry page">⚔️ ${bowlName} ⚔️</button>` : '';
+        ? `<button class="bowl-title bowl-link" onclick="openMatchup('${t1.replace(/'/g, "\\'")}', '${t2.replace(/'/g, "\\'")}')" title="Open rivalry page">⚔️ ${bowlName} ⚔️</button>` : '';
 
     cardsHtml += `
         <div class="duel-card ${leaderClass}">
@@ -778,7 +828,10 @@ matchupsList.forEach(m => {
                     <strong style="color:${colorT2};">${t2TotalW}</strong>
                 </div>
             </div>
-            <button class="expand-toggle-btn" onclick="toggleCardExpansion(this)">▼ View Breakdown</button>
+            <div class="duel-card-actions">
+                <button class="expand-toggle-btn" onclick="toggleCardExpansion(this)">▼ Breakdown</button>
+                <button class="expand-toggle-btn" onclick="openMatchup('${t1.replace(/'/g, "\\'")}', '${t2.replace(/'/g, "\\'")}')">Matchup →</button>
+            </div>
             <div class="duel-details-container">
                 <div style="font-size: 0.8rem; font-family:'Cinzel',serif; color:var(--border-gold); text-align:center; border-bottom:1px dashed var(--line); padding-bottom:0.3rem;">Regular & Playoff Splits</div>
                 <div style="display:flex; justify-content:space-between; font-size:0.85rem; padding: 0.2rem 0;">
@@ -811,7 +864,7 @@ let matrixRows = activeTeams.map(rowTeam => {
         let totalW = entry.regW + entry.playW;
         let totalL = entry.regL + entry.playL;
         let cls = totalW > totalL ? 'matrix-cell-win' : (totalL > totalW ? 'matrix-cell-loss' : 'matrix-cell-tie');
-        return `<td class="${cls}">${totalW}–${totalL}</td>`;
+        return `<td class="${cls} matrix-link" onclick="openMatchup('${rowTeam.replace(/'/g, "\\'")}', '${colTeam.replace(/'/g, "\\'")}')" title="${rowTeam} vs ${colTeam}">${totalW}–${totalL}</td>`;
     }).join('');
 
     return `<tr><th><strong>${formatNameWithBanner(rowTeam)}</strong></th>${cells}</tr>`;
@@ -923,11 +976,15 @@ async function concludeCurrentSeason() {
 }
 
 const teamsPages = ['teams', 'rankings', 'team-profiles'];
-const historyPages = ['h2h', 'rivalries', 'standings', 'seasons', 'champions', 'accolades'];
+const historyPages = ['h2h', 'rivalries', 'matchup', 'standings', 'seasons', 'champions', 'accolades'];
 
-function switchPage(pageId) {
+function switchPage(route) {
+    // A route can carry a detail after a slash, e.g. "matchup/aaron-vs-andrew"
+    const slash = route.indexOf('/');
+    const pageId = slash === -1 ? route : route.slice(0, slash);
+    const routeParam = slash === -1 ? '' : decodeURIComponent(route.slice(slash + 1));
     activePageId = pageId;
-    window.location.hash = `#/${pageId}`;
+    window.location.hash = `#/${route}`;
     window.scrollTo(0, 0);
     
     document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
@@ -957,6 +1014,8 @@ function switchPage(pageId) {
         renderH2H();
     } else if (pageId === 'rivalries') {
         renderRivalries();
+    } else if (pageId === 'matchup') {
+        renderMatchupPage(routeParam);
     }
 }
 
@@ -996,7 +1055,8 @@ function toggleShowAllHouses(page) {
 function toggleCardExpansion(btn) {
     const card = btn.closest('.duel-card');
     card.classList.toggle('expanded');
-    btn.textContent = card.classList.contains('expanded') ? '▲ Hide Breakdown' : '▼ View Breakdown';
+    const toggle = card.querySelector('.expand-toggle-btn');
+    if (toggle) toggle.textContent = card.classList.contains('expanded') ? '▲ Breakdown' : '▼ Breakdown';
 }
 
 function sortStandingsArray(standingsArr) {
