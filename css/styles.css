@@ -1479,3 +1479,40 @@ button.bowl-title.bowl-link:hover { background: rgba(255, 77, 79, 0.18); }
 .matrix-table td.matrix-link { cursor: pointer; }
 .matrix-table td.matrix-link:hover { background: rgba(201, 164, 92, 0.12); text-decoration: underline; }
 .duel-card-actions .expand-toggle-btn { white-space: nowrap; }
+
+/* ---------- Draft Room ---------- */
+.dr-empty { color: var(--text-muted); font-style: italic; margin: 0.5rem 0 1.5rem; }
+.dr-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 1rem; margin-bottom: 1.75rem; }
+.dr-card { position: relative; overflow: hidden; border-radius: var(--radius); padding: 1rem 1.1rem 1rem 1.3rem; color: var(--ht, var(--text-main));
+    border: 1px solid color-mix(in srgb, var(--hs, #c9a45c) 55%, transparent);
+    background: linear-gradient(160deg, color-mix(in srgb, var(--hb, #1a1b20), #fff 8%) 0%, var(--hb, #1a1b20) 50%, color-mix(in srgb, var(--hb, #1a1b20) 70%, #000) 100%); }
+.dr-card::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--hs, #c9a45c); }
+.dr-card-label { font-family: var(--font-ui); font-size: 0.7rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; opacity: 0.85; }
+.dr-card-big { font-family: 'Cinzel', serif; font-weight: 700; font-size: 1.6rem; line-height: 1.15; margin: 0.2rem 0; }
+.dr-card-house { font-family: 'Cinzel', serif; font-weight: 700; font-size: 1rem; }
+.dr-card-house .name-banner-icon { width: 18px; height: 25px; filter: drop-shadow(1.5px 0 0 #fff) drop-shadow(-1.5px 0 0 #fff) drop-shadow(0 1.5px 0 #fff) drop-shadow(0 -1.5px 0 #fff); }
+.dr-card-sub { font-size: 0.82rem; font-style: italic; opacity: 0.8; margin-top: 0.15rem; }
+.dr-h3 { font-family: 'Cinzel', serif; color: var(--border-gold); font-size: 1.05rem; margin: 0 0 0.6rem; }
+.dr-sub { font-family: var(--font-ui); font-size: 0.72rem; font-weight: 500; color: var(--text-muted); margin-left: 0.4rem; }
+.dr-grade { display: inline-block; min-width: 30px; text-align: center; font-family: 'Cinzel', serif; font-weight: 700; border-radius: 6px; padding: 1px 6px; }
+.dr-grade.g-A { background: rgba(63,143,91,0.3); color: #8fe0aa; }
+.dr-grade.g-B { background: rgba(61,111,182,0.3); color: #9cc0f5; }
+.dr-grade.g-C { background: rgba(201,164,92,0.25); color: #e8c77f; }
+.dr-grade.g-D, .dr-grade.g-F { background: rgba(255,77,79,0.2); color: #ff9a9b; }
+.dr-up { color: #7fd39b; } .dr-down { color: #ff8a8b; } .dr-muted { color: var(--text-muted); font-size: 0.8em; }
+.dr-legend { display: flex; flex-wrap: wrap; gap: 0.9rem; font-family: var(--font-ui); font-size: 0.72rem; color: var(--text-muted); margin-bottom: 0.6rem; }
+.dr-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 0.3rem; vertical-align: -1px; }
+.dr-board-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-panel); padding: 0.6rem; }
+.dr-board { display: grid; gap: 4px; min-width: 900px; }
+.dr-head { font-family: 'Cinzel', serif; font-weight: 700; font-size: 0.85rem; color: var(--gold-bright); text-align: center; padding: 0.3rem 0 0.45rem; }
+.dr-head .name-banner-icon { width: 15px; height: 21px; }
+.dr-rd { font-family: var(--font-ui); font-size: 0.68rem; font-weight: 600; color: var(--text-muted); display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.dr-cell { border-radius: 6px; padding: 0.3rem 0.4rem; background: color-mix(in srgb, var(--pc) 26%, var(--bg-panel)); border-left: 3px solid var(--pc); font-family: var(--font-ui); min-height: 52px; }
+.dr-cell-empty { background: rgba(255,255,255,0.02); border: 1px dashed var(--line); }
+.dr-cell-top { display: flex; justify-content: space-between; font-size: 0.6rem; color: var(--text-muted); }
+.dr-cell-name { font-size: 0.78rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dr-cell-pts { font-size: 0.68rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.dr-tag { font-size: 0.55rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; padding: 0 4px; border-radius: 4px; }
+.dr-tag.steal { background: rgba(63,143,91,0.25); color: #7fd39b; }
+.dr-tag.bust { background: rgba(255,77,79,0.18); color: #ff8a8b; }
+.dr-note { color: var(--text-muted); font-style: italic; font-size: 0.85rem; margin-top: 1rem; }

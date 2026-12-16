@@ -951,6 +951,7 @@ async function concludeCurrentSeason() {
     realmData.pastSeasonDetails[yr] = JSON.parse(JSON.stringify(cs));
     realmData.pastSeasonDetails[yr].archivedMatchups = archivedMatchups;
     realmData.pastSeasonDetails[yr].isLocked = true; // Flag to lock historical bracket
+    if (leagueId) realmData.pastSeasonDetails[yr].sleeperLeagueId = leagueId; // lets the Draft Room find this season's draft
     
     if (!realmData.seasons.some(s => s.year === yr)) {
         realmData.seasons.unshift({ year: yr });
@@ -976,7 +977,7 @@ async function concludeCurrentSeason() {
 }
 
 const teamsPages = ['teams', 'rankings', 'team-profiles'];
-const historyPages = ['h2h', 'rivalries', 'matchup', 'standings', 'seasons', 'champions', 'accolades'];
+const historyPages = ['h2h', 'rivalries', 'matchup', 'standings', 'seasons', 'champions', 'accolades', 'draft-room'];
 
 function switchPage(route) {
     // A route can carry a detail after a slash, e.g. "matchup/aaron-vs-andrew"
@@ -1016,6 +1017,8 @@ function switchPage(route) {
         renderRivalries();
     } else if (pageId === 'matchup') {
         renderMatchupPage(routeParam);
+    } else if (pageId === 'draft-room') {
+        loadDraftRoom(routeParam);
     }
 }
 
@@ -3673,4 +3676,263 @@ return teamNamesMapping;
 console.error("Error pulling team names from Sleeper:", err);
 return {};
     }
+}
+
+
+// =====================================================================
+//  DRAFT ROOM: each season's Sleeper snake draft, graded on the points
+//  every pick scored for the house that drafted him.
+//  - Grades use regular-season weeks only and lock after the last one.
+//  - Before week 1 there is no grade; until week 4 it reads "Grade so far".
+//  - Kickers and defenses score about the same wherever they're drafted,
+//    so they aren't graded.
+// =====================================================================
+
+const DRAFT_POS_COLORS = { QB: '#b8913f', RB: '#3f8f5b', WR: '#3d6fb6', TE: '#a0522d', K: '#6d727e', DEF: '#6b4c9a' };
+const DRAFT_GRADES = ['A', 'A-', 'B+', 'B', 'B-', 'C+', 'C', 'C-', 'D+', 'D', 'D-', 'F'];
+let draftRoomYear = '';
+let draftRoomRefresh = null;
+
+function draftRegularSeasonWeeks(year) {
+    return String(year) === '2020' ? 13 : REG_SEASON_WEEKS;
+}
+
+// Season -> Sleeper league ID: saved on Conclude, plus the chain of past
+// leagues that Sleeper links from the current one.
+async function getDraftRoomLeagues() {
+    const byYear = {};
+    for (const yr in (realmData.pastSeasonDetails || {})) {
+        const id = realmData.pastSeasonDetails[yr] && realmData.pastSeasonDetails[yr].sleeperLeagueId;
+        if (id) byYear[yr] = id;
+    }
+    const starts = [realmData.sleeperLeagueId, ...Object.values(byYear)].filter(Boolean);
+    const seen = new Set();
+    for (const start of starts) {
+        let id = start;
+        while (id && id !== '0' && !seen.has(id)) {
+            seen.add(id);
+            const league = await sleeperFetchOnce(`league:${id}`, `https://api.sleeper.app/v1/league/${id}`, null);
+            if (!league || !league.season) break;
+            if (!byYear[league.season]) byYear[league.season] = id;
+            id = league.previous_league_id;
+        }
+    }
+    return byYear;
+}
+
+// Every completed regular-season week's matchups for a season (saved data first).
+async function getDraftSeasonWeeks(year, leagueId, weeks) {
+    const details = realmData.pastSeasonDetails ? realmData.pastSeasonDetails[year] : null;
+    const saved = details && Array.isArray(details.archivedMatchups) ? details.archivedMatchups : null;
+    const out = [];
+    for (let w = 1; w <= weeks; w++) {
+        let entries = saved ? saved.filter(m => String(m.week) === String(w) && m.players_points) : [];
+        if (!entries.length && leagueId) {
+            entries = await sleeperFetchOnce(`matchups:${leagueId}:${w}`, `https://api.sleeper.app/v1/league/${leagueId}/matchups/${w}`, []);
+        }
+        out.push(entries || []);
+    }
+    return out;
+}
+
+function gradeDraftPicks(picks) {
+    const core = picks.filter(p => p.pos !== 'K' && p.pos !== 'DEF');
+    picks.forEach(p => { p.value = null; });
+    if (core.length < 8) return null;
+    // What a pick at this spot usually scores, worked out per position (QBs score more than
+    // everyone else, so they're only compared with other QBs). Thin positions use the overall curve.
+    const fit = list => {
+        const xs = list.map(p => Math.log(p.pick_no)), ys = list.map(p => p.pts);
+        const mx = xs.reduce((a, b) => a + b, 0) / xs.length, my = ys.reduce((a, b) => a + b, 0) / ys.length;
+        const den = xs.reduce((s, x) => s + (x - mx) ** 2, 0) || 1;
+        const slope = xs.reduce((s, x, i) => s + (x - mx) * (ys[i] - my), 0) / den;
+        return pickNo => my + slope * (Math.log(pickNo) - mx);
+    };
+    const overall = fit(core);
+    const byPos = {};
+    core.forEach(p => { (byPos[p.pos] = byPos[p.pos] || []).push(p); });
+    Object.values(byPos).forEach(list => {
+        const curve = list.length >= 6 ? fit(list) : overall;
+        list.forEach(p => { p.value = p.pts - curve(p.pick_no); });
+    });
+
+    const houses = {};
+    picks.forEach(p => {
+        const h = houses[p.house] || (houses[p.house] = { house: p.house, pts: 0, value: 0, picks: [] });
+        h.pts += p.pts; h.picks.push(p);
+        if (p.value !== null) h.value += p.value;
+    });
+    const ranked = Object.values(houses).sort((a, b) => b.value - a.value);
+    // Spread the grade scale over however many houses there are (8 houses -> A to D, 10 or more -> A to F).
+    ranked.forEach((h, i) => {
+        const steps = Math.min(DRAFT_GRADES.length, ranked.length + 2) - 1;
+        h.grade = DRAFT_GRADES[Math.round(i * steps / Math.max(1, ranked.length - 1))];
+        const graded = h.picks.filter(p => p.value !== null);
+        h.best = graded.length ? graded.reduce((m, p) => p.value > m.value ? p : m) : null;
+    });
+    const late = core.filter(p => p.round >= 5), early = core.filter(p => p.round <= 3);
+    return {
+        ranked,
+        steal: late.length ? late.reduce((m, p) => p.value > m.value ? p : m) : null,
+        bust: early.length ? early.reduce((m, p) => p.value < m.value ? p : m) : null,
+        stealSet: new Set([...core].sort((a, b) => b.value - a.value).slice(0, 6)),
+        bustSet: new Set(core.filter(p => p.round <= 6).sort((a, b) => a.value - b.value).slice(0, 6))
+    };
+}
+
+async function loadDraftRoom(yearParam) {
+    const box = document.getElementById('draft-room-content');
+    if (!box) return;
+    clearTimeout(draftRoomRefresh);
+    if (!box.innerHTML.trim()) box.innerHTML = `<div class="page-header"><h2>The Draft Room</h2></div><p class="dr-empty">Reading the draft from Sleeper…</p>`;
+    try {
+        const leagues = await getDraftRoomLeagues();
+        const years = Object.keys(leagues).sort((a, b) => b - a);
+        if (!years.length) {
+            box.innerHTML = `<div class="page-header"><h2>The Draft Room</h2></div>
+                <p class="dr-empty">Drafts come from Sleeper. Once a Sleeper league is linked on the Current Season page, its drafts show up here.</p>`;
+            return;
+        }
+        const year = years.includes(String(yearParam)) ? String(yearParam) : (years.includes(draftRoomYear) ? draftRoomYear : years[0]);
+        draftRoomYear = year;
+        const leagueId = leagues[year];
+
+        const drafts = await sleeperFetchOnce(`drafts:${leagueId}`, `https://api.sleeper.app/v1/league/${leagueId}/drafts`, []);
+        const draft = (drafts || []).find(d => d.type === 'snake') || (drafts || [])[0];
+        const [users, rosters] = await getSleeperLeagueBasics(leagueId);
+        const userMap = {};
+        (users || []).forEach(u => { userMap[u.user_id] = u.display_name; });
+        // Manual roster mappings belong to the current league only; past leagues match by Sleeper username.
+        const rosterHouse = {};
+        (rosters || []).forEach(r => {
+            rosterHouse[r.roster_id] = leagueId === realmData.sleeperLeagueId ? resolveSleeperHouse(r, userMap)
+                : (SLEEPER_AUTO_HOUSE_MAP[r.owner_id] || SLEEPER_AUTO_HOUSE_MAP[userMap[r.owner_id]] || getOwnerName(userMap[r.owner_id] || `Roster #${r.roster_id}`));
+        });
+
+        const header = draftRoomHeader(year, years);
+        if (!draft) { box.innerHTML = header + `<p class="dr-empty">No draft found for ${year}.</p>`; return; }
+
+        // Picks so far (the board fills in live on draft night).
+        const rawPicks = await sleeperFetchOnce(`picks:${draft.draft_id}:${draft.status === 'complete' ? 'final' : Date.now()}`,
+            `https://api.sleeper.app/v1/draft/${draft.draft_id}/picks`, []);
+
+        // Draft order: slot -> house.
+        const slotHouse = {};
+        const slotToRoster = draft.slot_to_roster_id || {};
+        Object.keys(slotToRoster).forEach(slot => { slotHouse[slot] = rosterHouse[slotToRoster[slot]]; });
+        if (draft.draft_order) {
+            const rosterOfUser = {};
+            (rosters || []).forEach(r => { rosterOfUser[r.owner_id] = r.roster_id; });
+            Object.entries(draft.draft_order).forEach(([uid, slot]) => { if (!slotHouse[slot]) slotHouse[slot] = rosterHouse[rosterOfUser[uid]]; });
+        }
+        (rawPicks || []).forEach(p => { if (p.round === 1 && !slotHouse[p.draft_slot]) slotHouse[p.draft_slot] = rosterHouse[p.roster_id]; });
+        const teamsCount = (draft.settings && draft.settings.teams) || Object.keys(slotHouse).length;
+        const order = Array.from({ length: teamsCount }, (_, i) => slotHouse[i + 1] || `Slot ${i + 1}`);
+
+        // Points each pick scored for the house that drafted him.
+        const isCurrent = getLiveSeason() && String(getLiveSeason().year) === year && realmData.sleeperLeagueId === leagueId;
+        const regWeeks = draftRegularSeasonWeeks(year);
+        // The current season's finished weeks come from the Sleeper sync; wait for it if it hasn't run yet.
+        if (isCurrent && getLiveCompletedWeek(getLiveSeason()) === null) await updateCurrentSeasonFromSleeper();
+        const weeksDone = isCurrent ? Math.min(getLiveCompletedWeek(getLiveSeason()) || 0, regWeeks) : regWeeks;
+        const weeks = draft.status === 'complete' ? await getDraftSeasonWeeks(year, leagueId, weeksDone) : [];
+
+        const picks = (rawPicks || []).map(p => {
+            const md = p.metadata || {};
+            let pts = 0;
+            weeks.forEach(entries => entries.forEach(m => {
+                if (String(m.roster_id) === String(p.roster_id) && m.players_points && m.players_points[p.player_id] !== undefined) pts += Number(m.players_points[p.player_id]) || 0;
+            }));
+            return {
+                round: p.round, pick_no: p.pick_no, slot: p.draft_slot,
+                house: rosterHouse[p.roster_id] || slotHouse[p.draft_slot] || `Roster #${p.roster_id}`,
+                pos: md.position || '', team: md.team || 'FA',
+                name: `${(md.first_name || '').charAt(0)}${md.first_name ? '. ' : ''}${md.last_name || p.player_id}`,
+                pts: Math.round(pts * 10) / 10
+            };
+        });
+
+        box.innerHTML = header + renderDraftRoom({ year, draft, picks, order, weeksDone, regWeeks, rounds: (draft.settings && draft.settings.rounds) || Math.max(0, ...picks.map(p => p.round)) });
+        // On draft night, pick up new picks every 30 seconds while this page is open.
+        if (draft.status === 'drafting' || draft.status === 'paused') {
+            draftRoomRefresh = setTimeout(() => { if (activePageId === 'draft-room' && draftRoomYear === year) loadDraftRoom(year); }, 30000);
+        }
+    } catch (err) {
+        console.error('Draft Room:', err);
+        box.innerHTML = `<div class="page-header"><h2>The Draft Room</h2></div><p class="dr-empty">Couldn't reach Sleeper right now. Try again in a moment.</p>`;
+    }
+}
+
+function draftRoomHeader(year, years) {
+    return `
+    <div class="page-header">
+        <div class="title-stack"><h2>The Draft Room</h2>
+            <span class="live-note" style="display:inline-block">From the Sleeper snake draft · points scored for the house that drafted them</span></div>
+        <div class="action-btn-group">
+            <select class="ui-select" onchange="switchPage('draft-room/' + this.value)">
+                ${years.map(y => `<option value="${y}" ${y === year ? 'selected' : ''}>${y} Draft</option>`).join('')}
+            </select>
+        </div>
+    </div>`;
+}
+
+function renderDraftRoom({ year, draft, picks, order, weeksDone, regWeeks, rounds }) {
+    if (!picks.length) {
+        return `<p class="dr-empty">The ${year} draft hasn't started yet.${order.some(h => !/^Slot /.test(h)) ? ` Draft order: ${order.map((h, i) => `${i + 1}. ${h}`).join(' · ')}` : ''}</p>`;
+    }
+    const live = draft.status !== 'complete';
+    const g = !live && weeksDone > 0 ? gradeDraftPicks(picks) : null;
+    const early = weeksDone < 4;
+    const gradeLabel = !g ? '' : weeksDone >= regWeeks ? 'Final grade' : early ? 'Grade so far' : 'Grade';
+    const ptsLabel = weeksDone >= regWeeks ? '' : ' so far';
+    const pickLabel = p => `Rd ${p.round}, pick ${p.pick_no}`;
+    const card = (icon, label, house, big, sub) => {
+        const c = getHouseColors(house);
+        return `<div class="dr-card" ${c ? `style="--hb:${c.bg};--hs:${c.stripe};--ht:${c.text}"` : ''}>
+            <div class="dr-card-label">${icon} ${label}</div>
+            <div class="dr-card-big">${big}</div>
+            <div class="dr-card-house">${formatNameWithBanner(house)}</div>
+            <div class="dr-card-sub">${sub}</div></div>`;
+    };
+    const first = picks.find(p => p.pick_no === 1);
+    const cards = [];
+    if (first) cards.push(card('👑', 'First overall pick', first.house, first.name, `${first.pos}${g ? ` · ${first.pts.toFixed(1)} pts${ptsLabel}` : ''}`));
+    if (g && g.steal) cards.push(card('💎', 'Steal of the draft', g.steal.house, g.steal.name, `${pickLabel(g.steal)} · ${g.steal.pos} · ${g.steal.pts.toFixed(1)} pts`));
+    if (g && g.bust) cards.push(card('💀', 'Biggest bust', g.bust.house, g.bust.name, `${pickLabel(g.bust)} · ${g.bust.pos} · only ${g.bust.pts.toFixed(1)} pts`));
+    if (g) cards.push(card('🏆', 'Best draft', g.ranked[0].house, `${early ? 'So far: ' : ''}${g.ranked[0].grade}`, `${g.ranked[0].pts.toFixed(0)} pts from its picks`));
+
+    let report;
+    if (live) report = `<p class="dr-empty">🔴 The draft is on. The board fills in as picks are made; grades start after week 1.</p>`;
+    else if (!g) report = `<p class="dr-empty">Graded after week 1. Grades are based on the points each pick scores for the house that drafted him.</p>`;
+    else report = `
+        <h3 class="dr-h3">Draft report card <span class="dr-sub">${weeksDone >= regWeeks ? `final, through week ${regWeeks}` : `through week ${weeksDone} of ${regWeeks}`}</span></h3>
+        <div class="table-container"><table class="table-compact dr-grades"><thead><tr><th>${gradeLabel}</th><th>House</th><th>Pts from picks</th><th>vs. expected</th><th>Best pick</th></tr></thead><tbody>
+        ${g.ranked.map(h => `<tr><td><span class="dr-grade g-${h.grade[0]}">${h.grade}</span></td><td>${formatNameWithBanner(h.house)}</td><td>${h.pts.toFixed(1)}</td>
+            <td class="${h.value >= 0 ? 'dr-up' : 'dr-down'}">${h.value >= 0 ? '+' : ''}${h.value.toFixed(1)}</td>
+            <td>${h.best ? `${h.best.name} <span class="dr-muted">(Rd ${h.best.round}, ${h.best.pts.toFixed(1)})</span>` : '-'}</td></tr>`).join('')}
+        </tbody></table></div>`;
+
+    const cell = {};
+    picks.forEach(p => { cell[`${p.round}|${p.slot}`] = p; });
+    const board = `
+        <div class="dr-board-wrap"><div class="dr-board" style="grid-template-columns:44px repeat(${order.length}, minmax(118px, 1fr))">
+            <div></div>${order.map(h => `<div class="dr-head">${formatNameWithBanner(h)}</div>`).join('')}
+            ${Array.from({ length: rounds }, (_, r) => `<div class="dr-rd">Rd ${r + 1}<span>${r % 2 ? '←' : '→'}</span></div>` + order.map((h, i) => {
+                const p = cell[`${r + 1}|${i + 1}`];
+                if (!p) return '<div class="dr-cell dr-cell-empty"></div>';
+                const tag = g && g.stealSet.has(p) ? ' <b class="dr-tag steal">steal</b>' : g && g.bustSet.has(p) ? ' <b class="dr-tag bust">bust</b>' : '';
+                return `<div class="dr-cell" style="--pc:${DRAFT_POS_COLORS[p.pos] || '#6d727e'}">
+                    <div class="dr-cell-top"><span>${p.pick_no}</span><span>${p.pos} · ${p.team}</span></div>
+                    <div class="dr-cell-name" title="${p.name}">${p.name}</div>
+                    <div class="dr-cell-pts">${g ? p.pts.toFixed(1) : '&nbsp;'}${tag}</div></div>`;
+            }).join('')).join('')}
+        </div></div>`;
+
+    return `
+        ${cards.length ? `<div class="dr-cards">${cards.join('')}</div>` : ''}
+        ${report}
+        <h3 class="dr-h3" style="margin-top:1.75rem">The board</h3>
+        <div class="dr-legend">${Object.keys(DRAFT_POS_COLORS).map(p => `<span><i style="background:${DRAFT_POS_COLORS[p]}"></i>${p}</span>`).join('')}${g ? '<span><b class="dr-tag steal">steal</b></span><span><b class="dr-tag bust">bust</b></span>' : ''}</div>
+        ${board}
+        <p class="dr-note">Points count only while the player was on the house that drafted him, regular season only. Steals and busts compare those points with what a player at that position, drafted at that spot, usually scores in this league, and grades rank the houses on the same measure. Kickers and defenses aren't graded, since they score about the same wherever they're drafted.</p>`;
 }
