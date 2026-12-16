@@ -3739,11 +3739,22 @@ function gradeDraftPicks(picks) {
     const core = picks.filter(p => p.pos !== 'K' && p.pos !== 'DEF');
     picks.forEach(p => { p.value = null; });
     if (core.length < 8) return null;
-    const xs = core.map(p => Math.log(p.pick_no)), ys = core.map(p => p.pts);
-    const mx = xs.reduce((a, b) => a + b, 0) / xs.length, my = ys.reduce((a, b) => a + b, 0) / ys.length;
-    const den = xs.reduce((s, x) => s + (x - mx) ** 2, 0) || 1;
-    const slope = xs.reduce((s, x, i) => s + (x - mx) * (ys[i] - my), 0) / den;
-    core.forEach(p => { p.value = p.pts - (my + slope * (Math.log(p.pick_no) - mx)); });
+    // What a pick at this spot usually scores, worked out per position (QBs score more than
+    // everyone else, so they're only compared with other QBs). Thin positions use the overall curve.
+    const fit = list => {
+        const xs = list.map(p => Math.log(p.pick_no)), ys = list.map(p => p.pts);
+        const mx = xs.reduce((a, b) => a + b, 0) / xs.length, my = ys.reduce((a, b) => a + b, 0) / ys.length;
+        const den = xs.reduce((s, x) => s + (x - mx) ** 2, 0) || 1;
+        const slope = xs.reduce((s, x, i) => s + (x - mx) * (ys[i] - my), 0) / den;
+        return pickNo => my + slope * (Math.log(pickNo) - mx);
+    };
+    const overall = fit(core);
+    const byPos = {};
+    core.forEach(p => { (byPos[p.pos] = byPos[p.pos] || []).push(p); });
+    Object.values(byPos).forEach(list => {
+        const curve = list.length >= 6 ? fit(list) : overall;
+        list.forEach(p => { p.value = p.pts - curve(p.pick_no); });
+    });
 
     const houses = {};
     picks.forEach(p => {
@@ -3791,8 +3802,12 @@ async function loadDraftRoom(yearParam) {
         const [users, rosters] = await getSleeperLeagueBasics(leagueId);
         const userMap = {};
         (users || []).forEach(u => { userMap[u.user_id] = u.display_name; });
+        // Manual roster mappings belong to the current league only; past leagues match by Sleeper username.
         const rosterHouse = {};
-        (rosters || []).forEach(r => { rosterHouse[r.roster_id] = resolveSleeperHouse(r, userMap); });
+        (rosters || []).forEach(r => {
+            rosterHouse[r.roster_id] = leagueId === realmData.sleeperLeagueId ? resolveSleeperHouse(r, userMap)
+                : (SLEEPER_AUTO_HOUSE_MAP[r.owner_id] || SLEEPER_AUTO_HOUSE_MAP[userMap[r.owner_id]] || getOwnerName(userMap[r.owner_id] || `Roster #${r.roster_id}`));
+        });
 
         const header = draftRoomHeader(year, years);
         if (!draft) { box.innerHTML = header + `<p class="dr-empty">No draft found for ${year}.</p>`; return; }
@@ -3817,6 +3832,8 @@ async function loadDraftRoom(yearParam) {
         // Points each pick scored for the house that drafted him.
         const isCurrent = getLiveSeason() && String(getLiveSeason().year) === year && realmData.sleeperLeagueId === leagueId;
         const regWeeks = draftRegularSeasonWeeks(year);
+        // The current season's finished weeks come from the Sleeper sync; wait for it if it hasn't run yet.
+        if (isCurrent && getLiveCompletedWeek(getLiveSeason()) === null) await updateCurrentSeasonFromSleeper();
         const weeksDone = isCurrent ? Math.min(getLiveCompletedWeek(getLiveSeason()) || 0, regWeeks) : regWeeks;
         const weeks = draft.status === 'complete' ? await getDraftSeasonWeeks(year, leagueId, weeksDone) : [];
 
@@ -3917,5 +3934,5 @@ function renderDraftRoom({ year, draft, picks, order, weeksDone, regWeeks, round
         <h3 class="dr-h3" style="margin-top:1.75rem">The board</h3>
         <div class="dr-legend">${Object.keys(DRAFT_POS_COLORS).map(p => `<span><i style="background:${DRAFT_POS_COLORS[p]}"></i>${p}</span>`).join('')}${g ? '<span><b class="dr-tag steal">steal</b></span><span><b class="dr-tag bust">bust</b></span>' : ''}</div>
         ${board}
-        <p class="dr-note">Points count only while the player was on the house that drafted him, regular season only. Steals and busts compare those points with what that draft spot usually produces in this league, and grades rank the houses on the same measure. Kickers and defenses aren't graded, since they score about the same wherever they're drafted.</p>`;
+        <p class="dr-note">Points count only while the player was on the house that drafted him, regular season only. Steals and busts compare those points with what a player at that position, drafted at that spot, usually scores in this league, and grades rank the houses on the same measure. Kickers and defenses aren't graded, since they score about the same wherever they're drafted.</p>`;
 }

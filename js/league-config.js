@@ -40,7 +40,7 @@ const HOUSES = [
                              colors: { bg: "#bb1418", stripe: "#0286d7", text: "#ffffff" } },
     { name: "Finkle",        banner: "Finkle_banner.png",  sleeper: "RayFcukenFinkle", aliases: ["finkle", "ray"],
                              colors: { bg: "#015b77", stripe: "#bb2c2e", text: "#ffffff" } },
-    { name: "Jean",          banner: "Jean_banner.png",                                aliases: ["jean", "brown baggin"],
+    { name: "Jean",          banner: "Jean_banner.png",    sleeper: "ayoj3an",         aliases: ["jean", "brown baggin"],
                              colors: { bg: "#087c6a", stripe: "#977b01", text: "#e8c43a" } },
     { name: "Abner",         banner: "Abner_banner.PNG",   sleeper: "ABWavy973",       aliases: ["abner", "abwavy973", "patrick mojon", "cut to the chase"],
                              colors: { bg: "#003cc1", stripe: "#971a37", text: "#ffffff" } },
