@@ -1514,6 +1514,40 @@ function renderLiveSeasonNotes() {
 }
 
 // Re-draws just the views that include live data (no Sleeper re-fetch).
+// The live season in the same shape as a past season, holding only what is settled:
+//  - regular-season standings once every team has played all 14 games
+//    (Master of Coin, Mad King's Fool, records, seeds and playoff spots),
+//  - each playoff round once its week is final (1st, 2nd and 3rd after week 17).
+// rowsToDate has the regular season so far, for running totals like career wins.
+function getLiveSeasonHistory() {
+    const cs = getLiveSeason();
+    if (!cs) return null;
+    if (realmData.seasons && realmData.seasons.some(s => s.year === cs.year)) return null; // has its own row
+    const regDone = areAllTeams14Games(cs);
+    const out = { year: cs.year, isLive: true, regDone, rowsToDate: getLiveRegularSeasonRows(cs),
+                  standings: null, byes: [], quarterfinals: [], semifinals: [], thirdPlaceGame: null, championship: null };
+    if (!regDone) return out;
+
+    const standings = cs.standings.map(st => ({ ...st }));
+    sortStandingsArray(standings);
+    out.standings = standings;
+    if (standings.length >= 6) {
+        out.byes = [{ team: standings[0].team }, { team: standings[1].team }];
+        out.quarterfinals = [
+            { t1: standings[2].team, t2: standings[5].team, winner: 0 },
+            { t1: standings[3].team, t2: standings[4].team, winner: 0 }
+        ];
+    }
+    const p = getLivePlayoffDetails(cs);
+    const decided = g => g && g.t1 && g.t2 && (g.winner === 1 || g.winner === 2);
+    // Keep the seeded matchups; take a winner only once that round is final.
+    if (p.quarterfinals.length) out.quarterfinals = out.quarterfinals.map((q, i) => decided(p.quarterfinals[i]) ? { ...p.quarterfinals[i] } : q);
+    out.semifinals = (p.semifinals || []).filter(decided).map(g => ({ ...g }));
+    out.thirdPlaceGame = decided(p.thirdPlaceGame) ? { ...p.thirdPlaceGame } : null;
+    out.championship = decided(p.championship) ? { ...p.championship } : null;
+    return out;
+}
+
 // Champion of the live season, once its title game is final (null until then).
 // Shown in the Hall of Champions before the season is concluded.
 function getLiveSeasonChampion() {
@@ -1524,6 +1558,46 @@ function getLiveSeasonChampion() {
     if (!g || (g.winner !== 1 && g.winner !== 2)) return null;
     const winner = g.winner === 2 ? g.t2 : g.t1;
     return winner ? { year: cs.year, house: winner, standings: cs.standings } : null;
+}
+
+// Season Chronicles table: past seasons, plus the current season at the top.
+// For the current season, Master of Coin and Mad King's Fool fill in once the
+// regular season (week 14) is over; 1st, 2nd and 3rd once the playoffs finish.
+function renderSeasonChronicles() {
+    const body = document.getElementById('seasons-body');
+    if (!body) return;
+    const rows = (realmData.seasons || []).map(s => ({ year: s.year, details: realmData.pastSeasonDetails ? realmData.pastSeasonDetails[s.year] : null }));
+    const live = getLiveSeasonHistory();
+    if (live) rows.unshift({ year: live.year, details: live });
+
+    body.innerHTML = rows.map(({ year, details }) => {
+        let champText = "-", runnerUpText = "-", thirdText = "-", spoonText = "-", masterOfCoinText = "-";
+
+        if (details) {
+            if (details.championship && (details.championship.winner === 1 || details.championship.winner === 2)) {
+                champText = details.championship.winner === 2 ? details.championship.t2 : details.championship.t1;
+                runnerUpText = details.championship.winner === 2 ? details.championship.t1 : details.championship.t2;
+            }
+            if (details.thirdPlaceGame && (details.thirdPlaceGame.winner === 1 || details.thirdPlaceGame.winner === 2)) {
+                thirdText = details.thirdPlaceGame.winner === 2 ? details.thirdPlaceGame.t2 : details.thirdPlaceGame.t1;
+            }
+            if (details.standings && details.standings.length > 0) {
+                const lastTeamObj = details.standings[details.standings.length - 1];
+                if (lastTeamObj) spoonText = lastTeamObj.team;
+            }
+            masterOfCoinText = getMasterOfCoin(details);
+        }
+
+        const inProgress = details && details.isLive && champText === "-";
+        return `<tr>
+            <td><strong>${year}</strong>${inProgress ? '<div class="chronicle-live">In progress</div>' : ''}</td>
+            <td>${formatNameWithBanner(champText)}</td>
+            <td>${formatNameWithBanner(runnerUpText)}</td>
+            <td>${formatNameWithBanner(thirdText)}</td>
+            <td>${masterOfCoinText}</td>
+            <td>${formatNameWithBanner(spoonText)}</td>
+        </tr>`;
+    }).join('');
 }
 
 function renderChampionsGrid() {
@@ -1564,6 +1638,8 @@ function renderChampionsGrid() {
 function refreshLiveHistoryViews() {
     renderCurrentSeasonDisplay();
     renderChampionsGrid();
+    renderSeasonChronicles();
+    renderAccolades();
     renderStandingsTables();
     renderH2H();
     renderLiveSeasonNotes();
@@ -1849,8 +1925,8 @@ function calculateAccolades() {
         "Worst single season record": { val: Infinity, teams: [] },
         "Luckiest: Lowest Points Against": { val: Infinity, teams: [] },
         "Highest differential": { val: -Infinity, teams: [] },
-        "Just Got In: Lowest Differential with Playoff App.": { val: Infinity, teams: [] },
-        "Just Knocked Out: Highest Differential without Playoff App.": { val: -Infinity, teams: [] },
+        "Just Got In: Won the #6 seed on points for": { val: Infinity, teams: [] },
+        "Just Knocked Out: Lost the #6 seed on points for": { val: Infinity, teams: [] },
         "Most improved season": { val: -Infinity, teams: [] },
         "Biggest Overachiever": { val: -Infinity, teams: [] },
         "Biggest Underachiever": { val: Infinity, teams: [] }
@@ -1873,9 +1949,24 @@ function calculateAccolades() {
 
     let seasonHistories = {};
 
-    if (realmData.seasons) {
-        realmData.seasons.forEach(season => {
-            const details = realmData.pastSeasonDetails ? realmData.pastSeasonDetails[season.year] : null;
+    // Past seasons plus whatever is settled in the current one (see getLiveSeasonHistory).
+    const accoladeSeasons = (realmData.seasons || []).map(s => ({ year: s.year, details: realmData.pastSeasonDetails ? realmData.pastSeasonDetails[s.year] : null }));
+    const liveHistory = getLiveSeasonHistory();
+    if (liveHistory) accoladeSeasons.push({ year: liveHistory.year, details: liveHistory });
+
+    // Until the regular season is over, the current season only adds to career win/loss totals.
+    if (liveHistory && !liveHistory.regDone) {
+        liveHistory.rowsToDate.forEach(st => {
+            const key = Object.keys(teamStats).find(k => k.toLowerCase() === String(st.team || '').trim().toLowerCase());
+            if (!key) return;
+            teamStats[key].regWins += (st.w || 0);
+            teamStats[key].regLosses += (st.l || 0);
+        });
+    }
+
+    if (accoladeSeasons.length) {
+        accoladeSeasons.forEach(season => {
+            const details = season.details;
             if (!details) return;
 
             let playoffTeams = new Set();
@@ -1966,20 +2057,6 @@ function calculateAccolades() {
                         records[diffKey].val = `${diff > 0 ? '+' : ''}${diff.toFixed(1)} (${season.year})`; records[diffKey].rawVal = diff; records[diffKey].teams = [tName];
                     } else if (records[diffKey].rawVal !== undefined && Math.abs(diff - records[diffKey].rawVal) < 0.01) records[diffKey].teams.push(tName);
 
-                    let inKey = "Just Got In: Lowest Differential with Playoff App.";
-                    if (isPlayoff) {
-                        if (diff < (records[inKey].rawVal !== undefined ? records[inKey].rawVal : Infinity)) {
-                            records[inKey].val = `${diff > 0 ? '+' : ''}${diff.toFixed(1)} (${season.year})`; records[inKey].rawVal = diff; records[inKey].teams = [tName];
-                        } else if (records[inKey].rawVal !== undefined && Math.abs(diff - records[inKey].rawVal) < 0.01) records[inKey].teams.push(tName);
-                    }
-
-                    let outKey = "Just Knocked Out: Highest Differential without Playoff App.";
-                    if (!isPlayoff) {
-                        if (diff > (records[outKey].rawVal !== undefined ? records[outKey].rawVal : -Infinity)) {
-                            records[outKey].val = `${diff > 0 ? '+' : ''}${diff.toFixed(1)} (${season.year})`; records[outKey].rawVal = diff; records[outKey].teams = [tName];
-                        } else if (records[outKey].rawVal !== undefined && Math.abs(diff - records[outKey].rawVal) < 0.01) records[outKey].teams.push(tName);
-                    }
-
                     let overVal = ptsRank - standingRank;
                     let overKey = "Biggest Overachiever";
                     if (overVal > (records[overKey].rawVal !== undefined ? records[overKey].rawVal : -Infinity)) {
@@ -1992,6 +2069,21 @@ function calculateAccolades() {
                         records[underKey].val = `${underVal} Ranks (${season.year})`; records[underKey].rawVal = underVal; records[underKey].teams = [tName];
                     } else if (records[underKey].rawVal !== undefined && underVal === records[underKey].rawVal) records[underKey].teams.push(tName);
                 });
+
+                // Just Got In / Just Knocked Out: the #6 and #7 seeds finished with the same
+                // record and points for decided it. Smallest points-for margin wins both.
+                const s6 = details.standings[5], s7 = details.standings[6];
+                const sameRecord = s6 && s7 && (s6.w || 0) === (s7.w || 0) && (s6.l || 0) === (s7.l || 0) && (s6.t || 0) === (s7.t || 0);
+                const lineHeld = s6 && s7 && (playoffTeams.size === 0 || (playoffTeams.has(s6.team.trim().toLowerCase()) && !playoffTeams.has(s7.team.trim().toLowerCase())));
+                if (sameRecord && lineHeld) {
+                    const margin = Math.round(((s6.pts || 0) - (s7.pts || 0)) * 10) / 10;
+                    const label = `by ${margin.toFixed(1)} PF (${season.year})`;
+                    [["Just Got In: Won the #6 seed on points for", s6], ["Just Knocked Out: Lost the #6 seed on points for", s7]].forEach(([key, team]) => {
+                        const rec = records[key];
+                        if (rec.rawVal === undefined || margin < rec.rawVal) { rec.val = label; rec.rawVal = margin; rec.teams = [team.team.trim()]; }
+                        else if (margin === rec.rawVal) { rec.val += `, ${label}`; rec.teams.push(team.team.trim()); }
+                    });
+                }
             }
 
             if (details.championship) {
@@ -3278,35 +3370,7 @@ function renderData() {
 
 
     if (realmData.seasons) {
-        document.getElementById('seasons-body').innerHTML = realmData.seasons.map((row) => {
-            const year = row.year;
-            const details = realmData.pastSeasonDetails ? realmData.pastSeasonDetails[year] : null;
-            let champText = "-", runnerUpText = "-", thirdText = "-", spoonText = "-", masterOfCoinText = "-";
-
-            if (details) {
-                if (details.championship && (details.championship.winner === 1 || details.championship.winner === 2)) {
-                    champText = details.championship.winner === 2 ? details.championship.t2 : details.championship.t1;
-                    runnerUpText = details.championship.winner === 2 ? details.championship.t1 : details.championship.t2;
-                }
-                if (details.thirdPlaceGame && (details.thirdPlaceGame.winner === 1 || details.thirdPlaceGame.winner === 2)) {
-                    thirdText = details.thirdPlaceGame.winner === 2 ? details.thirdPlaceGame.t2 : details.thirdPlaceGame.t1;
-                }
-                if (details.standings && details.standings.length > 0) {
-                    const lastTeamObj = details.standings[details.standings.length - 1];
-                    if (lastTeamObj) spoonText = lastTeamObj.team;
-                }
-                masterOfCoinText = getMasterOfCoin(details);
-            }
-
-            return `<tr>
-                <td><strong>${year}</strong></td>
-                <td>${formatNameWithBanner(champText)}</td>
-                <td>${formatNameWithBanner(runnerUpText)}</td>
-                <td>${formatNameWithBanner(thirdText)}</td>
-                <td>${masterOfCoinText}</td>
-                <td>${formatNameWithBanner(spoonText)}</td>
-            </tr>`;
-        }).join('');
+        renderSeasonChronicles();
 
         renderChampionsGrid();
     }

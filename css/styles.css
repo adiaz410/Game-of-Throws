@@ -1054,6 +1054,7 @@ tr:hover td { background: #1a1d24 !important; }
 .champion-card:hover { transform: translateY(-3px); }
 .champion-year { font-size: 0.8rem; letter-spacing: 0.2em; color: var(--text-muted); }
 .champion-name { font-size: 1.2rem; color: var(--gold-bright); }
+.chronicle-live { font-size: 0.68rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); margin-top: 2px; }
 .champion-team { font-style: italic; font-size: 0.9rem; color: var(--text-muted); }
 /* Card in the champion's banner colours (colors in js/league-config.js) */
 .champion-card-house {
