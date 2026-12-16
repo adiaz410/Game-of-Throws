@@ -1514,8 +1514,56 @@ function renderLiveSeasonNotes() {
 }
 
 // Re-draws just the views that include live data (no Sleeper re-fetch).
+// Champion of the live season, once its title game is final (null until then).
+// Shown in the Hall of Champions before the season is concluded.
+function getLiveSeasonChampion() {
+    const cs = getLiveSeason();
+    if (!cs) return null;
+    if (realmData.seasons && realmData.seasons.some(s => s.year === cs.year)) return null; // has its own row
+    const g = getLivePlayoffDetails(cs).championship;
+    if (!g || (g.winner !== 1 && g.winner !== 2)) return null;
+    const winner = g.winner === 2 ? g.t2 : g.t1;
+    return winner ? { year: cs.year, house: winner, standings: cs.standings } : null;
+}
+
+function renderChampionsGrid() {
+    const grid = document.getElementById('champions-grid');
+    if (!grid) return;
+    const entries = [];
+    const live = getLiveSeasonChampion();
+    if (live) entries.push(live);
+    (realmData.seasons || []).forEach(row => {
+        const details = realmData.pastSeasonDetails ? realmData.pastSeasonDetails[row.year] : null;
+        let house = "TBD";
+        if (details && details.championship && (details.championship.winner === 1 || details.championship.winner === 2)) {
+            house = details.championship.winner === 2 ? details.championship.t2 : details.championship.t1;
+        }
+        entries.push({ year: row.year, house, standings: details ? details.standings : null });
+    });
+
+    grid.innerHTML = entries.map(({ year, house, standings }) => {
+        let teamName = "";
+        if (house !== "TBD" && standings) {
+            const teamStanding = standings.find(st => st.team && st.team.toLowerCase() === house.toLowerCase());
+            if (teamStanding) teamName = teamStanding.owner || teamStanding.team.replace(/\([^)]*\)/g, '').trim();
+        }
+        if (teamName.toLowerCase() === house.toLowerCase()) teamName = ""; // no separate team name known
+        const colors = house !== "TBD" ? getHouseColors(house) : null;
+        const colorStyle = colors ? ` style="--house-bg:${colors.bg}; --house-stripe:${colors.stripe}; --house-text:${colors.text};"` : "";
+
+        return `
+            <div class="champion-card${colors ? ' champion-card-house' : ''}"${colorStyle}>
+                <div class="champion-year">${year} Champion</div>
+                <div class="champion-name">${formatNameWithBanner(house)}</div>
+                <div class="champion-team">${formatNameWithBanner(teamName)}</div>
+            </div>
+        `;
+    }).join('');
+}
+
 function refreshLiveHistoryViews() {
     renderCurrentSeasonDisplay();
+    renderChampionsGrid();
     renderStandingsTables();
     renderH2H();
     renderLiveSeasonNotes();
@@ -3260,27 +3308,7 @@ function renderData() {
             </tr>`;
         }).join('');
 
-        document.getElementById('champions-grid').innerHTML = realmData.seasons.map((row) => {
-            const year = row.year;
-            const details = realmData.pastSeasonDetails ? realmData.pastSeasonDetails[year] : null;
-            let houseOwner = "TBD", teamName = "";
-
-            if (details && details.championship && (details.championship.winner === 1 || details.championship.winner === 2)) {
-                houseOwner = details.championship.winner === 2 ? details.championship.t2 : details.championship.t1;
-                if (details.standings) {
-                    const teamStanding = details.standings.find(st => st.team.toLowerCase() === houseOwner.toLowerCase());
-                    if (teamStanding) teamName = teamStanding.owner || teamStanding.team.replace(/\([^)]*\)/g, '').trim();
-                }
-            }
-
-            return `
-                <div class="champion-card">
-                    <div class="champion-year">${year} Champion</div>
-                    <div class="champion-name">${formatNameWithBanner(houseOwner)}</div>
-                    <div style="font-style:italic; font-size:0.9rem; color:var(--text-muted);">${formatNameWithBanner(teamName)}</div>
-                </div>
-            `;
-        }).join('');
+        renderChampionsGrid();
     }
 
     const currentEditContainer = document.getElementById('current-edit-container');

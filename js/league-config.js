@@ -12,28 +12,50 @@
 //    aliases  Lower-case bits of old team names / usernames found in past
 //             seasons' data.  If any appears inside a name, it's this house.
 //             Checked top to bottom, so order matters for short aliases.
+//    colors   Hall of Champions card colours, taken from the banner. Optional.
+//             bg = card background, stripe = left edge and border,
+//             text = name and year.  Leave out for the default gold card.
 // =====================================================================
 
 const HOUSES = [
-    { name: "Aaron",         banner: "Aaron_banner.PNG",   sleeper: "adiaz410",        aliases: ["adiaz410", "aaron", "barkley and me", "ramily matters", "taylor-swift", "amon ra doggin"] },
-    { name: "Andrew",        banner: "Andrew_banner.PNG",  sleeper: "AndrewOjeda",     aliases: ["andrew", "brady gaga"] },
-    { name: "Luna",          banner: "Luna_banner.PNG",    sleeper: "Luna29",          aliases: ["luna", "winner is coming", "double homicide", "blood sweat and beers", "remember her tight end"] },
-    { name: "Mario",         banner: "Mario_banner.PNG",   sleeper: "masi7177",        aliases: ["masi7177", "mario", "tittsburg feelers", "dick butt-kiss", "keep my team name", "run cmc"] },
-    { name: "Justin",        banner: "Justin_banner.PNG",  sleeper: "Jcastellano725",  aliases: ["justin", "jcastellano725", "dracarys"] },
-    { name: "Diego",         banner: "Diego_banner.png",                               aliases: ["diego", "papi_no_mas_d"] },
-    { name: "Junior",        banner: "Junior_banner.png",                              aliases: ["junior", "breakin u con todo"] },
-    { name: "Ruck",          banner: "Ruck_banner.PNG",    sleeper: "BoraRuckster",    aliases: ["ruck", "team's team", "in her endzone"] },
-    { name: "Matt",          banner: "Matt_banner.PNG",    sleeper: "Msierra",         aliases: ["matt", "msierra", "matthew's", "darnold trump", "goff ball", "ceedeez nuts"] },
-    { name: "Couple (JM/G)", banner: "couple_banner.png",                              aliases: ["couple", "2 guys", "2 guys 1 trophy"] },
-    { name: "Finkle",        banner: "Finkle_banner.png",  sleeper: "RayFcukenFinkle", aliases: ["finkle", "ray"] },
-    { name: "Jean",          banner: "Jean_banner.png",                                aliases: ["jean", "brown baggin"] },
-    { name: "Abner",         banner: "Abner_banner.PNG",   sleeper: "ABWavy973",       aliases: ["abner", "abwavy973", "patrick mojon", "cut to the chase"] },
-    { name: "Nelson",        banner: "Nelson_banner.png",                              aliases: ["nelson", "baltiwhore", "ya diggs"] },
-    { name: "Angel",         banner: "Angel banner.png",                               aliases: ["angel", "sucking"] },
-    { name: "Edgar",         banner: "Edgar_banner.PNG",   sleeper: "Edgar79",         aliases: ["edgar", "pitts and giggles"] },
-    { name: "Mike",          banner: "Mike_banner.PNG",    sleeper: "mgersten",        aliases: ["mike", "mgersten"] },
-    { name: "Scott",         banner: "Scott_banner.png",   sleeper: "sgersten07",      aliases: ["scott", "sgersten07"] },
-    { name: "EJ",            banner: "EJ_banner.png",                                  aliases: [] },
+    { name: "Aaron",         banner: "Aaron_banner.PNG",   sleeper: "adiaz410",        aliases: ["adiaz410", "aaron", "barkley and me", "ramily matters", "taylor-swift", "amon ra doggin"],
+                             colors: { bg: "#0a1b3d", stripe: "#ebb11d", text: "#ebb11d" } },
+    { name: "Andrew",        banner: "Andrew_banner.PNG",  sleeper: "AndrewOjeda",     aliases: ["andrew", "brady gaga"],
+                             colors: { bg: "#900203", stripe: "#042647", text: "#ffffff" } },
+    { name: "Luna",          banner: "Luna_banner.PNG",    sleeper: "Luna29",          aliases: ["luna", "winner is coming", "double homicide", "blood sweat and beers", "remember her tight end"],
+                             colors: { bg: "#012858", stripe: "#ad0c15", text: "#ffffff" } },
+    { name: "Mario",         banner: "Mario_banner.PNG",   sleeper: "masi7177",        aliases: ["masi7177", "mario", "tittsburg feelers", "dick butt-kiss", "keep my team name", "run cmc"],
+                             colors: { bg: "#0c4811", stripe: "#0d0b0c", text: "#ffffff" } },
+    { name: "Justin",        banner: "Justin_banner.PNG",  sleeper: "Jcastellano725",  aliases: ["justin", "jcastellano725", "dracarys"],
+                             colors: { bg: "#072864", stripe: "#ea5002", text: "#ff7a2e" } },
+    { name: "Diego",         banner: "Diego_banner.png",                               aliases: ["diego", "papi_no_mas_d"],
+                             colors: { bg: "#417602", stripe: "#e4671b", text: "#ffffff" } },
+    { name: "Junior",        banner: "Junior_banner.png",                              aliases: ["junior", "breakin u con todo"],
+                             colors: { bg: "#890102", stripe: "#fdfdfd", text: "#ffffff" } },
+    { name: "Ruck",          banner: "Ruck_banner.PNG",    sleeper: "BoraRuckster",    aliases: ["ruck", "team's team", "in her endzone"],
+                             colors: { bg: "#0132b1", stripe: "#9a9a9c", text: "#e2e2e4" } },
+    { name: "Matt",          banner: "Matt_banner.PNG",    sleeper: "Msierra",         aliases: ["matt", "msierra", "matthew's", "darnold trump", "goff ball", "ceedeez nuts"],
+                             colors: { bg: "#910205", stripe: "#111312", text: "#ffffff" } },
+    { name: "Couple (JM/G)", banner: "couple_banner.png",                              aliases: ["couple", "2 guys", "2 guys 1 trophy"],
+                             colors: { bg: "#bb1418", stripe: "#0286d7", text: "#ffffff" } },
+    { name: "Finkle",        banner: "Finkle_banner.png",  sleeper: "RayFcukenFinkle", aliases: ["finkle", "ray"],
+                             colors: { bg: "#015b77", stripe: "#bb2c2e", text: "#ffffff" } },
+    { name: "Jean",          banner: "Jean_banner.png",                                aliases: ["jean", "brown baggin"],
+                             colors: { bg: "#087c6a", stripe: "#977b01", text: "#e8c43a" } },
+    { name: "Abner",         banner: "Abner_banner.PNG",   sleeper: "ABWavy973",       aliases: ["abner", "abwavy973", "patrick mojon", "cut to the chase"],
+                             colors: { bg: "#003cc1", stripe: "#971a37", text: "#ffffff" } },
+    { name: "Nelson",        banner: "Nelson_banner.png",                              aliases: ["nelson", "baltiwhore", "ya diggs"],
+                             colors: { bg: "#3f0274", stripe: "#0b090c", text: "#c9a2e6" } },
+    { name: "Angel",         banner: "Angel banner.png",                               aliases: ["angel", "sucking"],
+                             colors: { bg: "#121212", stripe: "#fed903", text: "#fed903" } },
+    { name: "Edgar",         banner: "Edgar_banner.PNG",   sleeper: "Edgar79",         aliases: ["edgar", "pitts and giggles"],
+                             colors: { bg: "#264229", stripe: "#fbfbfb", text: "#ffffff" } },
+    { name: "Mike",          banner: "Mike_banner.PNG",    sleeper: "mgersten",        aliases: ["mike", "mgersten"],
+                             colors: { bg: "#026818", stripe: "#042f44", text: "#ffffff" } },
+    { name: "Scott",         banner: "Scott_banner.png",   sleeper: "sgersten07",      aliases: ["scott", "sgersten07"],
+                             colors: { bg: "#121212", stripe: "#ae6b16", text: "#d08a2c" } },
+    { name: "EJ",            banner: "EJ_banner.png",                                  aliases: [],
+                             colors: { bg: "#4b0e6e", stripe: "#fed202", text: "#fed202" } },
 ];
 
 // Named rivalries shown on H2H cards. Order of the two houses doesn't matter.
@@ -96,6 +118,14 @@ function getBowlTitle(houseA, houseB) {
 // A past season's built-in matchup list, or null if there isn't one.
 function getHistoricalMatchups(year) {
     return Object.prototype.hasOwnProperty.call(HISTORICAL_MATCHUPS, String(year)) ? HISTORICAL_MATCHUPS[String(year)] : null;
+}
+
+// A house's colour set from HOUSES (or null), from any name/team text.
+function getHouseColors(nameStr) {
+    if (!nameStr) return null;
+    const owner = getOwnerName(nameStr).toLowerCase();
+    const house = HOUSES.find(h => h.name.toLowerCase() === owner);
+    return house && house.colors ? house.colors : null;
 }
 
 // Name with the house banner next to it (if the house has one).
