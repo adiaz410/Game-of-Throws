@@ -1516,3 +1516,32 @@ button.bowl-title.bowl-link:hover { background: rgba(255, 77, 79, 0.18); }
 .dr-tag.steal { background: rgba(63,143,91,0.25); color: #7fd39b; }
 .dr-tag.bust { background: rgba(255,77,79,0.18); color: #ff8a8b; }
 .dr-note { color: var(--text-muted); font-style: italic; font-size: 0.85rem; margin-top: 1rem; }
+
+/* ---------- Gazette weekly recaps ---------- */
+.recap-post { padding: 1.1rem 1.5rem; margin-bottom: 1rem; }
+.recap-post.open { padding-bottom: 1.4rem; }
+.recap-head { all: unset; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 1rem; width: 100%;
+    font-family: 'Cinzel', serif; font-weight: 700; color: var(--border-gold); font-size: 1.1rem; }
+.recap-head .game-tag { margin-right: 0.5rem; vertical-align: 2px; }
+.recap-chev { color: var(--text-muted); }
+.recap-byline { font-style: italic; color: var(--text-muted); font-size: 0.88rem; margin: 0.5rem 0 1rem; }
+.recap-section { margin-bottom: 0.85rem; }
+.recap-section-h { font-family: var(--font-ui); font-size: 0.72rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-muted); margin-bottom: 0.2rem; }
+.recap-section p { line-height: 1.65; margin: 0; }
+
+/* ---------- Record book ---------- */
+.record-book { margin-top: 2rem; }
+.record-book-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 0.75rem; }
+.record-book-head h3 { font-family: 'Cinzel', serif; color: var(--border-gold); font-size: 1.4rem; margin: 0; }
+.record-book-table td { vertical-align: top; }
+.rb-label { display: block; font-family: var(--font-ui); font-size: 0.64rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); }
+.rb-who { font-size: 0.9rem; }
+.rb-who .name-banner-icon { width: 16px; height: 22px; }
+.rb-val { font-family: var(--font-ui); font-weight: 600; color: var(--gold-bright); font-variant-numeric: tabular-nums; }
+
+@media (max-width: 600px) {
+    .record-book-table thead { display: none; }
+    .record-book-table tr { display: grid; grid-template-columns: 1fr 1fr; }
+    .record-book-table td:first-child { grid-column: 1 / -1; padding-bottom: 0; }
+    .record-book-table td { min-width: 0; overflow-wrap: anywhere; }
+}
