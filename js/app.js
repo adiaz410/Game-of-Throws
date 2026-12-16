@@ -1925,8 +1925,8 @@ function calculateAccolades() {
         "Worst single season record": { val: Infinity, teams: [] },
         "Luckiest: Lowest Points Against": { val: Infinity, teams: [] },
         "Highest differential": { val: -Infinity, teams: [] },
-        "Just Got In: Lowest Differential with Playoff App.": { val: Infinity, teams: [] },
-        "Just Knocked Out: Highest Differential without Playoff App.": { val: -Infinity, teams: [] },
+        "Just Got In: Won the #6 seed on points for": { val: Infinity, teams: [] },
+        "Just Knocked Out: Lost the #6 seed on points for": { val: Infinity, teams: [] },
         "Most improved season": { val: -Infinity, teams: [] },
         "Biggest Overachiever": { val: -Infinity, teams: [] },
         "Biggest Underachiever": { val: Infinity, teams: [] }
@@ -2057,20 +2057,6 @@ function calculateAccolades() {
                         records[diffKey].val = `${diff > 0 ? '+' : ''}${diff.toFixed(1)} (${season.year})`; records[diffKey].rawVal = diff; records[diffKey].teams = [tName];
                     } else if (records[diffKey].rawVal !== undefined && Math.abs(diff - records[diffKey].rawVal) < 0.01) records[diffKey].teams.push(tName);
 
-                    let inKey = "Just Got In: Lowest Differential with Playoff App.";
-                    if (isPlayoff) {
-                        if (diff < (records[inKey].rawVal !== undefined ? records[inKey].rawVal : Infinity)) {
-                            records[inKey].val = `${diff > 0 ? '+' : ''}${diff.toFixed(1)} (${season.year})`; records[inKey].rawVal = diff; records[inKey].teams = [tName];
-                        } else if (records[inKey].rawVal !== undefined && Math.abs(diff - records[inKey].rawVal) < 0.01) records[inKey].teams.push(tName);
-                    }
-
-                    let outKey = "Just Knocked Out: Highest Differential without Playoff App.";
-                    if (!isPlayoff) {
-                        if (diff > (records[outKey].rawVal !== undefined ? records[outKey].rawVal : -Infinity)) {
-                            records[outKey].val = `${diff > 0 ? '+' : ''}${diff.toFixed(1)} (${season.year})`; records[outKey].rawVal = diff; records[outKey].teams = [tName];
-                        } else if (records[outKey].rawVal !== undefined && Math.abs(diff - records[outKey].rawVal) < 0.01) records[outKey].teams.push(tName);
-                    }
-
                     let overVal = ptsRank - standingRank;
                     let overKey = "Biggest Overachiever";
                     if (overVal > (records[overKey].rawVal !== undefined ? records[overKey].rawVal : -Infinity)) {
@@ -2083,6 +2069,21 @@ function calculateAccolades() {
                         records[underKey].val = `${underVal} Ranks (${season.year})`; records[underKey].rawVal = underVal; records[underKey].teams = [tName];
                     } else if (records[underKey].rawVal !== undefined && underVal === records[underKey].rawVal) records[underKey].teams.push(tName);
                 });
+
+                // Just Got In / Just Knocked Out: the #6 and #7 seeds finished with the same
+                // record and points for decided it. Smallest points-for margin wins both.
+                const s6 = details.standings[5], s7 = details.standings[6];
+                const sameRecord = s6 && s7 && (s6.w || 0) === (s7.w || 0) && (s6.l || 0) === (s7.l || 0) && (s6.t || 0) === (s7.t || 0);
+                const lineHeld = s6 && s7 && (playoffTeams.size === 0 || (playoffTeams.has(s6.team.trim().toLowerCase()) && !playoffTeams.has(s7.team.trim().toLowerCase())));
+                if (sameRecord && lineHeld) {
+                    const margin = Math.round(((s6.pts || 0) - (s7.pts || 0)) * 10) / 10;
+                    const label = `by ${margin.toFixed(1)} PF (${season.year})`;
+                    [["Just Got In: Won the #6 seed on points for", s6], ["Just Knocked Out: Lost the #6 seed on points for", s7]].forEach(([key, team]) => {
+                        const rec = records[key];
+                        if (rec.rawVal === undefined || margin < rec.rawVal) { rec.val = label; rec.rawVal = margin; rec.teams = [team.team.trim()]; }
+                        else if (margin === rec.rawVal) { rec.val += `, ${label}`; rec.teams.push(team.team.trim()); }
+                    });
+                }
             }
 
             if (details.championship) {
