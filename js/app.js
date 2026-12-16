@@ -1514,6 +1514,40 @@ function renderLiveSeasonNotes() {
 }
 
 // Re-draws just the views that include live data (no Sleeper re-fetch).
+// The live season in the same shape as a past season, holding only what is settled:
+//  - regular-season standings once every team has played all 14 games
+//    (Master of Coin, Mad King's Fool, records, seeds and playoff spots),
+//  - each playoff round once its week is final (1st, 2nd and 3rd after week 17).
+// rowsToDate has the regular season so far, for running totals like career wins.
+function getLiveSeasonHistory() {
+    const cs = getLiveSeason();
+    if (!cs) return null;
+    if (realmData.seasons && realmData.seasons.some(s => s.year === cs.year)) return null; // has its own row
+    const regDone = areAllTeams14Games(cs);
+    const out = { year: cs.year, isLive: true, regDone, rowsToDate: getLiveRegularSeasonRows(cs),
+                  standings: null, byes: [], quarterfinals: [], semifinals: [], thirdPlaceGame: null, championship: null };
+    if (!regDone) return out;
+
+    const standings = cs.standings.map(st => ({ ...st }));
+    sortStandingsArray(standings);
+    out.standings = standings;
+    if (standings.length >= 6) {
+        out.byes = [{ team: standings[0].team }, { team: standings[1].team }];
+        out.quarterfinals = [
+            { t1: standings[2].team, t2: standings[5].team, winner: 0 },
+            { t1: standings[3].team, t2: standings[4].team, winner: 0 }
+        ];
+    }
+    const p = getLivePlayoffDetails(cs);
+    const decided = g => g && g.t1 && g.t2 && (g.winner === 1 || g.winner === 2);
+    // Keep the seeded matchups; take a winner only once that round is final.
+    if (p.quarterfinals.length) out.quarterfinals = out.quarterfinals.map((q, i) => decided(p.quarterfinals[i]) ? { ...p.quarterfinals[i] } : q);
+    out.semifinals = (p.semifinals || []).filter(decided).map(g => ({ ...g }));
+    out.thirdPlaceGame = decided(p.thirdPlaceGame) ? { ...p.thirdPlaceGame } : null;
+    out.championship = decided(p.championship) ? { ...p.championship } : null;
+    return out;
+}
+
 // Champion of the live season, once its title game is final (null until then).
 // Shown in the Hall of Champions before the season is concluded.
 function getLiveSeasonChampion() {
@@ -1524,6 +1558,46 @@ function getLiveSeasonChampion() {
     if (!g || (g.winner !== 1 && g.winner !== 2)) return null;
     const winner = g.winner === 2 ? g.t2 : g.t1;
     return winner ? { year: cs.year, house: winner, standings: cs.standings } : null;
+}
+
+// Season Chronicles table: past seasons, plus the current season at the top.
+// For the current season, Master of Coin and Mad King's Fool fill in once the
+// regular season (week 14) is over; 1st, 2nd and 3rd once the playoffs finish.
+function renderSeasonChronicles() {
+    const body = document.getElementById('seasons-body');
+    if (!body) return;
+    const rows = (realmData.seasons || []).map(s => ({ year: s.year, details: realmData.pastSeasonDetails ? realmData.pastSeasonDetails[s.year] : null }));
+    const live = getLiveSeasonHistory();
+    if (live) rows.unshift({ year: live.year, details: live });
+
+    body.innerHTML = rows.map(({ year, details }) => {
+        let champText = "-", runnerUpText = "-", thirdText = "-", spoonText = "-", masterOfCoinText = "-";
+
+        if (details) {
+            if (details.championship && (details.championship.winner === 1 || details.championship.winner === 2)) {
+                champText = details.championship.winner === 2 ? details.championship.t2 : details.championship.t1;
+                runnerUpText = details.championship.winner === 2 ? details.championship.t1 : details.championship.t2;
+            }
+            if (details.thirdPlaceGame && (details.thirdPlaceGame.winner === 1 || details.thirdPlaceGame.winner === 2)) {
+                thirdText = details.thirdPlaceGame.winner === 2 ? details.thirdPlaceGame.t2 : details.thirdPlaceGame.t1;
+            }
+            if (details.standings && details.standings.length > 0) {
+                const lastTeamObj = details.standings[details.standings.length - 1];
+                if (lastTeamObj) spoonText = lastTeamObj.team;
+            }
+            masterOfCoinText = getMasterOfCoin(details);
+        }
+
+        const inProgress = details && details.isLive && champText === "-";
+        return `<tr>
+            <td><strong>${year}</strong>${inProgress ? '<div class="chronicle-live">In progress</div>' : ''}</td>
+            <td>${formatNameWithBanner(champText)}</td>
+            <td>${formatNameWithBanner(runnerUpText)}</td>
+            <td>${formatNameWithBanner(thirdText)}</td>
+            <td>${masterOfCoinText}</td>
+            <td>${formatNameWithBanner(spoonText)}</td>
+        </tr>`;
+    }).join('');
 }
 
 function renderChampionsGrid() {
@@ -1564,6 +1638,8 @@ function renderChampionsGrid() {
 function refreshLiveHistoryViews() {
     renderCurrentSeasonDisplay();
     renderChampionsGrid();
+    renderSeasonChronicles();
+    renderAccolades();
     renderStandingsTables();
     renderH2H();
     renderLiveSeasonNotes();
@@ -1873,9 +1949,24 @@ function calculateAccolades() {
 
     let seasonHistories = {};
 
-    if (realmData.seasons) {
-        realmData.seasons.forEach(season => {
-            const details = realmData.pastSeasonDetails ? realmData.pastSeasonDetails[season.year] : null;
+    // Past seasons plus whatever is settled in the current one (see getLiveSeasonHistory).
+    const accoladeSeasons = (realmData.seasons || []).map(s => ({ year: s.year, details: realmData.pastSeasonDetails ? realmData.pastSeasonDetails[s.year] : null }));
+    const liveHistory = getLiveSeasonHistory();
+    if (liveHistory) accoladeSeasons.push({ year: liveHistory.year, details: liveHistory });
+
+    // Until the regular season is over, the current season only adds to career win/loss totals.
+    if (liveHistory && !liveHistory.regDone) {
+        liveHistory.rowsToDate.forEach(st => {
+            const key = Object.keys(teamStats).find(k => k.toLowerCase() === String(st.team || '').trim().toLowerCase());
+            if (!key) return;
+            teamStats[key].regWins += (st.w || 0);
+            teamStats[key].regLosses += (st.l || 0);
+        });
+    }
+
+    if (accoladeSeasons.length) {
+        accoladeSeasons.forEach(season => {
+            const details = season.details;
             if (!details) return;
 
             let playoffTeams = new Set();
@@ -3278,35 +3369,7 @@ function renderData() {
 
 
     if (realmData.seasons) {
-        document.getElementById('seasons-body').innerHTML = realmData.seasons.map((row) => {
-            const year = row.year;
-            const details = realmData.pastSeasonDetails ? realmData.pastSeasonDetails[year] : null;
-            let champText = "-", runnerUpText = "-", thirdText = "-", spoonText = "-", masterOfCoinText = "-";
-
-            if (details) {
-                if (details.championship && (details.championship.winner === 1 || details.championship.winner === 2)) {
-                    champText = details.championship.winner === 2 ? details.championship.t2 : details.championship.t1;
-                    runnerUpText = details.championship.winner === 2 ? details.championship.t1 : details.championship.t2;
-                }
-                if (details.thirdPlaceGame && (details.thirdPlaceGame.winner === 1 || details.thirdPlaceGame.winner === 2)) {
-                    thirdText = details.thirdPlaceGame.winner === 2 ? details.thirdPlaceGame.t2 : details.thirdPlaceGame.t1;
-                }
-                if (details.standings && details.standings.length > 0) {
-                    const lastTeamObj = details.standings[details.standings.length - 1];
-                    if (lastTeamObj) spoonText = lastTeamObj.team;
-                }
-                masterOfCoinText = getMasterOfCoin(details);
-            }
-
-            return `<tr>
-                <td><strong>${year}</strong></td>
-                <td>${formatNameWithBanner(champText)}</td>
-                <td>${formatNameWithBanner(runnerUpText)}</td>
-                <td>${formatNameWithBanner(thirdText)}</td>
-                <td>${masterOfCoinText}</td>
-                <td>${formatNameWithBanner(spoonText)}</td>
-            </tr>`;
-        }).join('');
+        renderSeasonChronicles();
 
         renderChampionsGrid();
     }
