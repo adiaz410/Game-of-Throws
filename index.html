@@ -186,6 +186,7 @@
                 <button class="action-btn primary" onclick="saveGazette()">💾 Publish Dispatch</button>
             </div>
 
+            <div id="gazette-recaps"></div>
             <div id="gazette-display-container"></div>
         </section>
 
@@ -308,6 +309,9 @@
                     <p style="color: var(--text-muted); font-style: italic;">Configure your Sleeper League ID in the settings to load weekly matchups.</p>
                 </div>
             </div>
+
+            <!-- Record book: filled from Sleeper lineups and player stats once it scrolls into view -->
+            <div id="record-book" class="record-book"></div>
         </section>
 
         <!-- RANKINGS PAGE -->
