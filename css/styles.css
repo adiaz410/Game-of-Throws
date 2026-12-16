@@ -1054,6 +1054,26 @@ tr:hover td { background: #1a1d24 !important; }
 .champion-card:hover { transform: translateY(-3px); }
 .champion-year { font-size: 0.8rem; letter-spacing: 0.2em; color: var(--text-muted); }
 .champion-name { font-size: 1.2rem; color: var(--gold-bright); }
+.champion-team { font-style: italic; font-size: 0.9rem; color: var(--text-muted); }
+/* Card in the champion's banner colours (colors in js/league-config.js) */
+.champion-card-house {
+    overflow: hidden;
+    border-color: color-mix(in srgb, var(--house-stripe) 60%, transparent);
+    background: linear-gradient(160deg, color-mix(in srgb, var(--house-bg), #fff 8%) 0%, var(--house-bg) 45%, color-mix(in srgb, var(--house-bg) 70%, #000) 100%);
+}
+.champion-card-house::before {
+    content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px;
+    background: var(--house-stripe);
+}
+.champion-card-house .champion-year,
+.champion-card-house .champion-name,
+.champion-card-house .champion-team { color: var(--house-text); }
+.champion-card-house .champion-year { opacity: 0.85; }
+.champion-card-house .champion-team { opacity: 0.8; }
+/* thin white outline that follows the banner's shape so it never blends in */
+.champion-card-house .name-banner-icon {
+    filter: drop-shadow(1.5px 0 0 #fff) drop-shadow(-1.5px 0 0 #fff) drop-shadow(0 1.5px 0 #fff) drop-shadow(0 -1.5px 0 #fff) drop-shadow(0 2px 3px rgba(0,0,0,0.5));
+}
 .medal-trophy-item { background: var(--surface-2); }
 .bracket-matchup { background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; }
 .bracket-round-title { font-family: var(--font-ui); font-size: 0.7rem !important; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-muted); border-color: var(--line); }

@@ -3273,11 +3273,14 @@ function renderData() {
                 }
             }
 
+            const colors = houseOwner !== "TBD" ? getHouseColors(houseOwner) : null;
+            const colorStyle = colors ? ` style="--house-bg:${colors.bg}; --house-stripe:${colors.stripe}; --house-text:${colors.text};"` : "";
+
             return `
-                <div class="champion-card">
+                <div class="champion-card${colors ? ' champion-card-house' : ''}"${colorStyle}>
                     <div class="champion-year">${year} Champion</div>
                     <div class="champion-name">${formatNameWithBanner(houseOwner)}</div>
-                    <div style="font-style:italic; font-size:0.9rem; color:var(--text-muted);">${formatNameWithBanner(teamName)}</div>
+                    <div class="champion-team">${formatNameWithBanner(teamName)}</div>
                 </div>
             `;
         }).join('');
