@@ -1466,12 +1466,18 @@ function calculateRankings(activeOnly = false) {
         });
     }
 
-    if (realmData.seasons) {
-        realmData.seasons.forEach(season => {
-            const details = realmData.pastSeasonDetails ? realmData.pastSeasonDetails[season.year] : null;
+    // Past seasons, plus the current season once its regular season is over (after week 14):
+    // playoff spots, best record, most points and last place count then; 1st, 2nd and 3rd
+    // count once each of those games is final (week 17).
+    const seasonDetails = (realmData.seasons || []).map(season => realmData.pastSeasonDetails ? realmData.pastSeasonDetails[season.year] : null);
+    const live = getLiveSeasonHistory();
+    if (live && live.regDone) seasonDetails.push(live);
+
+    {
+        seasonDetails.forEach(details => {
             if (!details) return;
 
-            if (details.championship) {
+            if (details.championship && (details.championship.winner === 1 || details.championship.winner === 2)) {
                 const champWinnerTeam = details.championship.winner === 2 ? details.championship.t2 : details.championship.t1;
                 let matchedC = Object.keys(stats).find(k => k.toLowerCase() === champWinnerTeam.toLowerCase()) || champWinnerTeam;
                 if (matchedC && stats[matchedC]) stats[matchedC].firsts += 1;
@@ -1481,7 +1487,7 @@ function calculateRankings(activeOnly = false) {
                 if (matchedR && stats[matchedR]) stats[matchedR].seconds += 1;
             }
 
-            if (details.thirdPlaceGame) {
+            if (details.thirdPlaceGame && (details.thirdPlaceGame.winner === 1 || details.thirdPlaceGame.winner === 2)) {
                 const tpWinnerTeam = details.thirdPlaceGame.winner === 2 ? details.thirdPlaceGame.t2 : details.thirdPlaceGame.t1;
                 let matchedTP = Object.keys(stats).find(k => k.toLowerCase() === tpWinnerTeam.toLowerCase()) || tpWinnerTeam;
                 if (matchedTP && stats[matchedTP]) stats[matchedTP].thirds += 1;
@@ -2833,6 +2839,19 @@ function renderStandingsTables() {
 }
 
 function renderRankings() {
+    const note = document.getElementById('rankings-live-note');
+    if (note) {
+        const live = getLiveSeasonHistory();
+        let text = '';
+        if (live && live.regDone) {
+            text = live.championship && live.thirdPlaceGame
+                ? `Includes the ${live.year} season`
+                : `Includes ${live.year} · 1st–3rd count after week 17`;
+        }
+        note.innerHTML = text ? `<span class="live-dot"></span>${text}` : '';
+        note.title = text ? 'Playoff spots, best record, most points and last place count once the regular season ends (week 14). 1st, 2nd and 3rd count once each game is final (week 17).' : '';
+        note.style.display = text ? 'inline-flex' : 'none';
+    }
     const rankings = calculateRankings(!rankingsShowAllHouses);
     document.getElementById('rankings-body').innerHTML = rankings.map((row) => `
         <tr>
@@ -2934,7 +2953,7 @@ function getPlayoffGamesForWeek(week) {
     const leagueId = realmData.sleeperLeagueId;
 
     if (!leagueId) {
-grid.innerHTML = `<p style="color: var(--text-muted); font-style: italic;">Please click the settings button (⚙️) to enter your Sleeper League ID first.</p>`;
+grid.innerHTML = `<p style="color: var(--text-muted); font-style: italic;">This season's Sleeper league isn't set up yet. Matchups appear here once it is.</p>`;
 return;
     }
 
