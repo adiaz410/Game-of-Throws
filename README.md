@@ -11,7 +11,8 @@ Website for the Game of Throws fantasy football league, served by GitHub Pages a
 | `js/league-config.js` | **The league's owners and rivalries.** Edit this when the league changes (see below). |
 | `js/app.js` | Everything the site does: loading data, standings, H2H, brackets, Sleeper sync. |
 | `data/2019.js` … `data/2025.js` | Built-in matchups for older seasons. |
-| `data/realm.js` | Houses, finished seasons (final standings and playoff brackets) and the current season's Sleeper league. |
+| `data/realm.js` | Houses, finished seasons (final standings and playoff brackets) and the current season's Sleeper league. Updated by the yearly GitHub Action. |
+| `scripts/save-finished-seasons.js`, `.github/workflows/` | The yearly job that saves finished seasons into `data/realm.js`. |
 | `*_banner.png` / `*.PNG` | House banners and trophy images. |
 
 Nothing on the site is edited from the browser, and there is no admin password. Live scores, standings and brackets come straight from Sleeper, and everything else is automatic:
@@ -21,7 +22,7 @@ Nothing on the site is edited from the browser, and there is no admin password. 
 - **New season:** once the championship is final and Sleeper has renewed the league, the finished season moves into history and the new league becomes the current season.
 - **The Maester's Gazette:** a recap is written for every finished week.
 
-Seasons archived this way are worked out from Sleeper on each visit. To make them permanent (optional, it only saves loading time), copy them into `data/realm.js`.
+- **Saving finished seasons:** every February 15, the "Save finished seasons" GitHub Action adds the season that just ended to `data/realm.js` and commits it. Until then, the site works the finished season out from Sleeper on each visit. To run it early, open the repository's Actions tab, pick "Save finished seasons" and click "Run workflow".
 
 ## Common changes
 

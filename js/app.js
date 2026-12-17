@@ -2913,7 +2913,8 @@ window.onload = async () => {
     switchPage(hashPage);
 
     // Find this season's Sleeper league, and roll over to the next season once Sleeper has renewed it.
-    keepSeasonCurrent();
+    // (The yearly save job in .github/workflows waits on this promise.)
+    window.seasonReady = keepSeasonCurrent();
 };
 
 window.onpopstate = () => {

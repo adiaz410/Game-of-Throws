@@ -1,6 +1,6 @@
 // League data for the site, copied from the old Cloudflare store on 2026-12-17.
-// Nothing here is edited from the browser. Finished Sleeper seasons are added automatically
-// as the site rolls over (see keepSeasonCurrent in js/app.js); this file is only their starting point.
+// Nothing here is edited from the browser. Each February, the "Save finished seasons" GitHub Action
+// (.github/workflows/save-finished-seasons.yml) adds the season that just ended.
 //   standings: every house and whether it's active (refreshed from the Sleeper league on each visit)
 //   seasons / pastSeasonDetails: finished seasons, with final standings and playoff brackets
 //   currentSeason + sleeperLeagueId: the season in progress (live scores come from Sleeper)
