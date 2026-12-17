@@ -1467,3 +1467,13 @@ button.bowl-title.bowl-link:hover { background: rgba(255, 77, 79, 0.18); }
 }
 
 .stat-row.stat-row-4 { grid-template-columns: repeat(2, 1fr); }
+
+/* Prestige Rankings on phones: the house column stays put while the counts scroll */
+@media (max-width: 600px) {
+    .prestige-table th:nth-child(2), .prestige-table td:nth-child(2) {
+        position: sticky; left: 0; z-index: 1; background: var(--bg-panel);
+        box-shadow: 1px 0 0 var(--line);
+    }
+    .prestige-table th:nth-child(2) { z-index: 11; background: var(--surface-2); }
+    .prestige-table th, .prestige-table td { white-space: nowrap; }
+}

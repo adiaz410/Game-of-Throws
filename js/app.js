@@ -1532,7 +1532,8 @@ function calculateRankings(activeOnly = false) {
     let arr = Object.keys(stats).filter(team => !activeOnly || isActiveHouse(team)).map(team => {
         let data = stats[team];
         let pts = (data.firsts * 5) + (data.seconds * 2) + (data.thirds * 1.5) + (data.playoffApps * 0.5) + (data.bestRecordReg * 1) + (data.mostPtsReg * 1) + (data.lasts * -1);
-        return { team: formatNameWithBanner(team), firsts: data.firsts, seconds: data.seconds, thirds: data.thirds, lasts: data.lasts, pts };
+        return { team: formatNameWithBanner(team), firsts: data.firsts, seconds: data.seconds, thirds: data.thirds, lasts: data.lasts,
+                 playoffApps: data.playoffApps, bestRecordReg: data.bestRecordReg, mostPtsReg: data.mostPtsReg, pts };
     });
 
     arr.sort((a, b) => b.pts - a.pts);
@@ -2860,6 +2861,9 @@ function renderRankings() {
             <td>${row.firsts}</td>
             <td>${row.seconds}</td>
             <td>${row.thirds}</td>
+            <td>${row.playoffApps}</td>
+            <td>${row.bestRecordReg}</td>
+            <td>${row.mostPtsReg}</td>
             <td>${row.lasts}</td>
             <td><strong style="color: var(--border-gold);">${row.pts} PTS</strong></td>
         </tr>
