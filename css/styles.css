@@ -1545,3 +1545,5 @@ button.bowl-title.bowl-link:hover { background: rgba(255, 77, 79, 0.18); }
     .record-book-table td:first-child { grid-column: 1 / -1; padding-bottom: 0; }
     .record-book-table td { min-width: 0; overflow-wrap: anywhere; }
 }
+
+.stat-row.stat-row-4 { grid-template-columns: repeat(2, 1fr); }
