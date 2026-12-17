@@ -325,41 +325,6 @@ function rivalrySeriesText(st) {
     return st.wA > st.wB ? `${st.houseA} leads ${st.wA}–${st.wB}` : `${st.houseB} leads ${st.wB}–${st.wA}`;
 }
 
-function renderRivalries() {
-    const container = document.getElementById('rivalries-content');
-    if (!container) return;
-    const allGames = collectAllGames();
-    const rivalries = BOWL_GAMES.map(([a, b, name]) => ({ name, ...buildRivalryStats(a, b, allGames) }));
-
-    const cards = rivalries
-        .sort((x, y) => (isActiveHouse(y.houseA) && isActiveHouse(y.houseB)) - (isActiveHouse(x.houseA) && isActiveHouse(x.houseB)) || y.games.length - x.games.length)
-        .map(r => {
-            const dormant = !(isActiveHouse(r.houseA) && isActiveHouse(r.houseB));
-            const last = r.games[0];
-            const leader = r.wA > r.wB ? 'A' : r.wB > r.wA ? 'B' : null;
-            const streak = r.streak && r.streak.n >= 2 ? `<span class="riv-chip">🔥 ${r.streak.who === 'A' ? r.houseA : r.houseB} W${r.streak.n}</span>` : '';
-            return `
-            <button class="riv-card ${dormant ? 'dormant' : ''}" onclick="openMatchup('${r.houseA.replace(/'/g, "\\'")}', '${r.houseB.replace(/'/g, "\\'")}')">
-                <div class="riv-card-name">${r.name}${dormant ? ' <span class="riv-chip muted">Dormant</span>' : ''}</div>
-                <div class="riv-card-houses">
-                    <div class="riv-side ${leader === 'A' ? 'lead' : ''}"><img src="${getHouseBanner(r.houseA)}" alt=""><span>${r.houseA}</span><b>${r.wA}</b></div>
-                    <div class="riv-vs">vs</div>
-                    <div class="riv-side ${leader === 'B' ? 'lead' : ''}"><b>${r.wB}</b><span>${r.houseB}</span><img src="${getHouseBanner(r.houseB)}" alt=""></div>
-                </div>
-                <div class="riv-card-foot">
-                    <span>${r.games.length ? `${r.games.length} meeting${r.games.length === 1 ? '' : 's'}${r.ties ? ` · ${r.ties} tie${r.ties === 1 ? '' : 's'}` : ''}` : 'No meetings yet'}</span>
-                    ${streak}
-                </div>
-                ${last ? `<div class="riv-card-last">Last: ${rivalryGameLine(r, last)}</div>` : ''}
-            </button>`;
-        }).join('');
-
-    container.innerHTML = `
-        <div class="page-header"><h2>Rivalries</h2></div>
-        <p class="riv-intro">The realm's sworn feuds. Pick a Bowl to see its full history. Every other matchup has a page too: open it from H2H Records.</p>
-        <div class="riv-grid">${cards}</div>`;
-}
-
 function renderRivalryDetail(r) {
     const n = r.games.length;
     const avgA = n ? (r.ptsA / n).toFixed(2) : '—', avgB = n ? (r.ptsB / n).toFixed(2) : '—';
@@ -384,7 +349,7 @@ function renderRivalryDetail(r) {
     const shareTitle = `${title}: ${n ? rivalrySeriesText(r) : 'yet to meet'}`;
     return `
         <div class="riv-toolbar">
-            ${r.name ? `<button class="action-btn" onclick="switchPage('rivalries')">← All Rivalries</button>` : `<button class="action-btn" onclick="switchPage('h2h')">← H2H Records</button>`}
+            <button class="action-btn" onclick="switchPage('h2h')">← H2H Records</button>
             <button class="action-btn" onclick="shareMatchup(this, '${shareTitle.replace(/'/g, "\\'").replace(/"/g, '&quot;')}')">🔗 Share</button>
         </div>
         <div class="riv-hero">
@@ -501,8 +466,10 @@ matchupsList.forEach(m => {
     let colorT1 = t1TotalW > t2TotalW ? '#c5a059' : 'var(--text-main)';
     let colorT2 = t2TotalW > t1TotalW ? '#c5a059' : 'var(--text-main)';
 
-    let bowlHtml = bowlName.trim() !== "" 
-        ? `<button class="bowl-title bowl-link" onclick="openMatchup('${t1.replace(/'/g, "\\'")}', '${t2.replace(/'/g, "\\'")}')" title="Open rivalry page">⚔️ ${bowlName} ⚔️</button>` : '';
+    // Every card has the same top line, so rivalry and regular cards line up at the same height
+    let bowlHtml = bowlName.trim() !== ""
+        ? `<button class="bowl-title bowl-link" onclick="openMatchup('${t1.replace(/'/g, "\\'")}', '${t2.replace(/'/g, "\\'")}')" title="Open rivalry page">⚔️ ${bowlName} ⚔️</button>`
+        : `<div class="duel-meta">${m.totalGames} meeting${m.totalGames === 1 ? '' : 's'}</div>`;
 
     cardsHtml += `
         <div class="duel-card ${leaderClass}">
@@ -655,9 +622,14 @@ async function archiveCurrentSeason(nextLeagueId) {
 }
 
 const teamsPages = ['teams', 'rankings', 'team-profiles'];
-const historyPages = ['h2h', 'rivalries', 'matchup', 'standings', 'seasons', 'champions', 'accolades', 'draft-room'];
+const historyPages = ['h2h', 'matchup', 'standings', 'seasons', 'champions', 'accolades', 'draft-room'];
 
 function switchPage(route) {
+    // The old Rivalries page now lives in H2H Records, filtered to the Bowl games
+    if (route === 'rivalries') {
+        if (!h2hRivalriesOnly) toggleRivalryFilter();
+        route = 'h2h';
+    }
     // A route can carry a detail after a slash, e.g. "matchup/aaron-vs-andrew"
     const slash = route.indexOf('/');
     const pageId = slash === -1 ? route : route.slice(0, slash);
@@ -691,8 +663,6 @@ function switchPage(route) {
         renderGazette();
     } else if (pageId === 'h2h') {
         renderH2H();
-    } else if (pageId === 'rivalries') {
-        renderRivalries();
     } else if (pageId === 'matchup') {
         renderMatchupPage(routeParam);
     } else if (pageId === 'draft-room') {
