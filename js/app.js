@@ -1244,12 +1244,13 @@ function getLiveSeasonChampion() {
 // Season Chronicles table: past seasons, plus the current season at the top.
 // For the current season, Master of Coin and Mad King's Fool fill in once the
 // regular season (week 14) is over; 1st, 2nd and 3rd once the playoffs finish.
+// A new season gets its row only once its Sleeper draft is complete.
 function renderSeasonChronicles() {
     const body = document.getElementById('seasons-body');
     if (!body) return;
     const rows = (realmData.seasons || []).map(s => ({ year: s.year, details: realmData.pastSeasonDetails ? realmData.pastSeasonDetails[s.year] : null }));
     const live = getLiveSeasonHistory();
-    if (live) rows.unshift({ year: live.year, details: live });
+    if (live && realmData.currentSeason.draftDone) rows.unshift({ year: live.year, details: live });
 
     body.innerHTML = rows.map(({ year, details }) => {
         let champText = "-", runnerUpText = "-", thirdText = "-", spoonText = "-", masterOfCoinText = "-";
@@ -2705,6 +2706,7 @@ async function syncCurrentSeasonFromSleeper() {
         }
 
         const nflStatePromise = getSleeperNflState();
+        const draftsPromise = sleeperFetchOnce(`drafts:${leagueId}`, `https://api.sleeper.app/v1/league/${leagueId}/drafts`, null);
         const [[users, rosters], ...weeksData] = await Promise.all([
             getSleeperLeagueBasics(leagueId),
             ...weekPromises
@@ -2817,6 +2819,9 @@ async function syncCurrentSeasonFromSleeper() {
         realmData.currentSeason.standings = updatedStandings;
 
         realmData.currentSeason.completedThroughWeek = completedWeek;
+        // Season Chronicles lists the new season only once its draft is done
+        const drafts = await draftsPromise;
+        if (Array.isArray(drafts)) realmData.currentSeason.draftDone = drafts.some(d => d.status === 'complete');
         lastSleeperSync = Date.now();
         refreshLiveHistoryViews();
     } catch (err) {

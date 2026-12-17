@@ -1224,6 +1224,7 @@ const REALM_DATA = {
  },
  "currentSeason": {
   "year": "2026",
+  "draftDone": true,
   "standings": [
    {
     "team": "Mario",
