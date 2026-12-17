@@ -618,10 +618,10 @@ async function archiveCurrentSeason(nextLeagueId) {
     realmData.sleeperLeagueId = nextLeagueId;
     // Cached data for the old league must not be reused for the new one
     liveWeekMatchups = null;
-    recordBookData = null;
 }
 
 const teamsPages = ['teams', 'rankings', 'team-profiles'];
+const currentPages = ['current-season', 'record-book-page'];
 const historyPages = ['h2h', 'matchup', 'standings', 'seasons', 'champions', 'accolades', 'draft-room'];
 
 function switchPage(route) {
@@ -632,7 +632,8 @@ function switchPage(route) {
     }
     // A route can carry a detail after a slash, e.g. "matchup/aaron-vs-andrew"
     const slash = route.indexOf('/');
-    const pageId = slash === -1 ? route : route.slice(0, slash);
+    let pageId = slash === -1 ? route : route.slice(0, slash);
+    if (pageId === 'record-book') pageId = 'record-book-page'; // the record book box itself is #record-book
     const routeParam = slash === -1 ? '' : decodeURIComponent(route.slice(slash + 1));
     activePageId = pageId;
     window.location.hash = `#/${route}`;
@@ -646,6 +647,8 @@ function switchPage(route) {
 
     if (pageId.startsWith('past-season-')) {
         document.getElementById('past-seasons-tab').classList.add('active');
+    } else if (currentPages.includes(pageId)) {
+        document.getElementById('current-season-tab').classList.add('active');
     } else if (teamsPages.includes(pageId)) {
         document.getElementById('teams-menu-tab').classList.add('active');
     } else if (historyPages.includes(pageId)) {
@@ -667,6 +670,11 @@ function switchPage(route) {
         renderMatchupPage(routeParam);
     } else if (pageId === 'draft-room') {
         loadDraftRoom(routeParam);
+    } else if (pageId === 'record-book-page') {
+        // The live record book needs this season's lineups, loaded with the standings on page load
+        renderRecordBook();
+    } else if (pageId.startsWith('past-season-')) {
+        renderPastRecordBook(pageId.slice('past-season-'.length));
     }
 }
 
@@ -1384,10 +1392,24 @@ function calculatePlayoffStandings() {
             }
         };
 
-        if (details.quarterfinals) details.quarterfinals.forEach(qf => { if (qf.winner === 1 || qf.winner === 2) addGame(qf.winner === 2 ? qf.t2 : qf.t1, qf.winner === 2 ? qf.t1 : qf.t2); });
-        if (details.semifinals) details.semifinals.forEach(sf => { if (sf.winner === 1 || sf.winner === 2) addGame(sf.winner === 2 ? sf.t2 : sf.t1, sf.winner === 2 ? sf.t1 : sf.t2); });
-        if (details.thirdPlaceGame && (details.thirdPlaceGame.winner === 1 || details.thirdPlaceGame.winner === 2)) addGame(details.thirdPlaceGame.winner === 2 ? details.thirdPlaceGame.t2 : details.thirdPlaceGame.t1, details.thirdPlaceGame.winner === 2 ? details.thirdPlaceGame.t1 : details.thirdPlaceGame.t2);
-        if (details.championship && (details.championship.winner === 1 || details.championship.winner === 2)) addGame(details.championship.winner === 2 ? details.championship.t2 : details.championship.t1, details.championship.winner === 2 ? details.championship.t1 : details.championship.t2);
+        // Points for and against: each bracket game's own score (taken from that season's playoff
+        // weeks: 14-16 in 2020, 15-17 otherwise), counted once the game is decided.
+        const addPoints = (team, pf, pa) => {
+            const key = team && Object.keys(stats).find(k => k.toLowerCase() === team.trim().toLowerCase());
+            if (!key) return;
+            stats[key].pts += Number(pf) || 0;
+            stats[key].against += Number(pa) || 0;
+        };
+        const playoffGame = g => {
+            if (!g || (g.winner !== 1 && g.winner !== 2)) return;
+            addGame(g.winner === 2 ? g.t2 : g.t1, g.winner === 2 ? g.t1 : g.t2);
+            addPoints(g.t1, g.score1, g.score2);
+            addPoints(g.t2, g.score2, g.score1);
+        };
+        (details.quarterfinals || []).forEach(playoffGame);
+        (details.semifinals || []).forEach(playoffGame);
+        playoffGame(details.thirdPlaceGame);
+        playoffGame(details.championship);
     };
 
     if (realmData.seasons) {
@@ -1408,8 +1430,8 @@ function calculatePlayoffStandings() {
             team: formatNameWithBanner(team), 
             wins: data.wins, 
             losses: data.losses, 
-            pts: data.pts, 
-            against: data.against, 
+            pts: Number(data.pts.toFixed(2)), 
+            against: Number(data.against.toFixed(2)), 
             winPct 
         };
     });
@@ -2210,8 +2232,8 @@ if (!details.isLocked) {
             const formattedDiff = diffVal > 0 ? `+${diffVal}` : diffVal;
 
             return `
-                <tr>
-                    <td>${idx + 1}</td>
+                <tr class="${seedRowClass(idx, details.standings.length)}">
+                    <td>${seedRankCell(idx)}</td>
                     <td><strong>${formatNameWithBanner(row.team)}</strong></td>
                     <td>${formatNameWithBanner(teamNameVal)}</td>
                     <td>${row.w}</td>
@@ -2307,24 +2329,19 @@ if (!details.isLocked) {
                     <h2>${year} Season</h2>
                 </div>
                 <h3 style="font-family:'Cinzel',serif; color:var(--border-gold); margin-bottom:1rem;">Playoff Bracket</h3>
-                <div class="bracket-container">
-                    <div class="bracket-round"><div class="bracket-round-title">Quarterfinals</div>${qfHtml}</div>
-                    <div class="bracket-round"><div class="bracket-round-title">Semifinals</div>${semisHtml}</div>
-                    <div class="bracket-round">
-                        <div class="bracket-round-title">Championship Battle</div>${champHtml}
-                        <div style="font-family:'Cinzel',serif; font-size:0.80rem; color:var(--border-gold); margin:1.5rem 0 0.4rem 0; text-transform:uppercase;">Third Place Game</div>${tpHtml}
-                    </div>
-                </div>
+                ${renderBracketRounds(qfHtml, semisHtml, champHtml, tpHtml)}
                 <h3 style="font-family:'Cinzel',serif; color:var(--border-gold); margin: 2rem 0 1rem 0;">Season Standings</h3>
                 <div class="table-container table-compact">
-                    <table>
+                    <table class="season-standings">
                         <thead>
                             <tr><th>Rank</th><th>House / Owner</th><th>Team Name</th><th>W</th><th>L</th><th>Points</th><th>Against</th><th>Diff.</th></tr>
                         </thead>
                         <tbody>${standingsRows || '<tr><td colspan="8">No standings recorded.</td></tr>'}</tbody>
                     </table>
                 </div>
+                ${details.standings.length > PLAYOFF_TEAMS ? seedLegend(false) : ''}
                 ${yearMatchupsSection}
+                <div id="past-record-book-${year}" class="record-book"></div>
             </section>
         `;
     });
@@ -2337,6 +2354,42 @@ if (!details.isLocked) {
             renderArchivedSeasonMatchups(yr);
         }
     });
+}
+
+// Season standings: the top 2 seeds get first-round byes, seeds 1-6 make the playoffs.
+const PLAYOFF_TEAMS = 6, BYE_TEAMS = 2;
+function seedRowClass(idx, count) {
+    if (count < PLAYOFF_TEAMS + 1) return '';
+    const cls = [idx < BYE_TEAMS ? 'seed-bye' : idx < PLAYOFF_TEAMS ? 'seed-playoff' : 'seed-out'];
+    if (idx === BYE_TEAMS - 1) cls.push('seed-bye-line');
+    if (idx === PLAYOFF_TEAMS - 1) cls.push('seed-cut-line');
+    return cls.join(' ');
+}
+function seedRankCell(idx) {
+    return `${idx + 1}${idx < BYE_TEAMS ? ' <span class="seed-tag bye" title="First-round playoff bye">BYE</span>' : ''}`;
+}
+function seedLegend(isLive) {
+    return `<div class="seed-legend">
+        <span><i class="seed-swatch bye"></i>First-round bye</span>
+        <span><i class="seed-swatch playoff"></i>${isLive ? 'Playoff spot' : 'Made the playoffs'}</span>
+        <span><i class="seed-swatch cut"></i>Playoff line</span>
+    </div>`;
+}
+
+// The playoff bracket's rounds, for the current season and past seasons alike.
+// Each round is labelled as a playoff round; the Championship gets the throne treatment
+// and the Third Place Game a bronze one.
+function renderBracketRounds(qfHtml, semisHtml, champHtml, tpHtml) {
+    const title = (cls, eyebrow, name) => `<div class="bracket-round-title round-title ${cls}"><span class="rt-eyebrow">${eyebrow}</span><span class="rt-name">${name}</span></div>`;
+    return `
+        <div class="bracket-container">
+            <div class="bracket-round">${title('rt-qf', 'Playoffs · Round 1', '⚔️ Quarterfinals')}${qfHtml}</div>
+            <div class="bracket-round">${title('rt-sf', 'Playoffs · Round 2', '🛡️ Semifinals')}${semisHtml}</div>
+            <div class="bracket-round">
+                <div class="bracket-final-wrap">${title('rt-final', 'The Iron Throne', '👑 Championship')}${champHtml}</div>
+                <div class="bracket-third-wrap">${title('rt-third', 'Consolation', '🥉 Third Place Game')}${tpHtml}</div>
+            </div>
+        </div>`;
 }
 
 // LIVE / FINAL / UPCOMING tag for a game or a week.
@@ -2383,6 +2436,8 @@ function renderCurrentSeasonDisplay() {
     }
 
     const hasTies = cs.standings.some(row => (row.t || 0) > 0);
+    // Seeds (byes, playoff line) only once games have been played
+    const seededCount = cs.standings.some(row => (row.w || 0) + (row.l || 0) > 0) ? cs.standings.length : 0;
     let standingsRows = cs.standings.map((row, idx) => {
         let teamNameVal = row.owner || row.team.replace(/\([^)]*\)/g, '').trim();
         let ptsVal = row.pts !== undefined ? row.pts : 0;
@@ -2394,8 +2449,8 @@ function renderCurrentSeasonDisplay() {
         let displayName = formatNameWithBanner(row.team) + (isDefendingChamp ? ' <span style="font-size: 1.4rem; vertical-align: middle;">👑</span>' : '');
 
         return `
-            <tr>
-                <td>${idx + 1}</td>
+            <tr class="${seedRowClass(idx, seededCount)}">
+                <td>${seededCount ? seedRankCell(idx) : idx + 1}</td>
                 <td><strong>${displayName}</strong></td>
                 <td>${formatNameWithBanner(teamNameVal)}</td>
                 <td>${row.w}</td>
@@ -2419,14 +2474,7 @@ function renderCurrentSeasonDisplay() {
 
         bracketDisplayHtml = `
             <h3 style="font-family:'Cinzel',serif; color:var(--border-gold); margin-bottom:1rem;">Playoff Bracket</h3>
-            <div class="bracket-container">
-                <div class="bracket-round"><div class="bracket-round-title">Quarterfinals</div>${qfHtml}</div>
-                <div class="bracket-round"><div class="bracket-round-title">Semifinals</div>${semisHtml}</div>
-                <div class="bracket-round">
-                    <div class="bracket-round-title">Championship Battle</div>${champHtml}
-                    <div style="font-family:'Cinzel',serif; font-size:0.80rem; color:var(--border-gold); margin:1.5rem 0 0.4rem 0; text-transform:uppercase;">Third Place Game</div>${tpHtml}
-                </div>
-            </div>
+            ${renderBracketRounds(qfHtml, semisHtml, champHtml, tpHtml)}
         `;
     } else {
         bracketDisplayHtml = `<p style="color:var(--text-muted); font-style:italic; margin-bottom:2rem;">Playoff bracket will appear once all teams have completed 14 games (Wins + Losses + Ties = 14).</p>`;
@@ -2441,13 +2489,14 @@ function renderCurrentSeasonDisplay() {
         ${bracketDisplayHtml}
         <h3 style="font-family:'Cinzel',serif; color:var(--border-gold); margin: 2rem 0 1rem 0;">Season Standings</h3>
         <div class="table-container table-compact">
-            <table>
+            <table class="season-standings">
                 <thead>
                     <tr><th>Rank</th><th>House / Owner</th><th>Team Name</th><th>W</th><th>L</th>${hasTies ? '<th>T</th>' : ''}<th>Points</th><th>Against</th><th>Diff.</th></tr>
                 </thead>
                 <tbody>${standingsRows || '<tr><td colspan="8">No standings recorded.</td></tr>'}</tbody>
             </table>
         </div>
+        ${seededCount > PLAYOFF_TEAMS ? seedLegend(!areAllTeams14Games(cs)) : ''}
     `;
 }
 
@@ -2481,6 +2530,7 @@ function renderTeamProfile() {
     let goldMedals = 0;
     let silverMedals = 0;
     let bronzeMedals = 0;
+    const trophyYears = { gold: [], silver: [], bronze: [] };
 
     if (realmData.seasons) {
         realmData.seasons.forEach(season => {
@@ -2522,6 +2572,7 @@ function renderTeamProfile() {
 
                     if (tpWinner.toLowerCase() === selectedTeam.toLowerCase()) {
                         bronzeMedals++;
+                        trophyYears.bronze.push(yr);
                         finishLabel = "3rd";
                         finishColor = "#cd7f32";
                     } else if (tpLoser.toLowerCase() === selectedTeam.toLowerCase()) {
@@ -2536,10 +2587,12 @@ function renderTeamProfile() {
 
                     if (champ.toLowerCase() === selectedTeam.toLowerCase()) {
                         goldMedals++;
+                        trophyYears.gold.push(yr);
                         finishLabel = "1st";
                         finishColor = "#ffd700";
                     } else if (runner.toLowerCase() === selectedTeam.toLowerCase()) {
                         silverMedals++;
+                        trophyYears.silver.push(yr);
                         finishLabel = "2nd";
                         finishColor = "#c0c0c0";
                     }
@@ -2557,16 +2610,12 @@ function renderTeamProfile() {
         });
     }
 
-    let trophiesHtml = '';
-    for (let i = 0; i < goldMedals; i++) {
-        trophiesHtml += `<img src="1st place trophy.png" class="profile-trophy-icon" alt="1st Place Trophy" title="Championship (1st Place)">`;
-    }
-    for (let i = 0; i < silverMedals; i++) {
-        trophiesHtml += `<img src="2nd place trophy.png" class="profile-trophy-icon" alt="2nd Place Trophy" title="Runner-Up (2nd Place)">`;
-    }
-    for (let i = 0; i < bronzeMedals; i++) {
-        trophiesHtml += `<img src="3rd place trophy.png" class="profile-trophy-icon" alt="3rd Place Trophy" title="Third Place (3rd Place)">`;
-    }
+    // Each trophy with the season it was won, oldest first within each medal
+    const trophy = (img, label, yr) => `<figure class="profile-trophy"><img src="${img}" class="profile-trophy-icon" alt="${label} ${yr}" title="${label}, ${yr}"><figcaption>${yr}</figcaption></figure>`;
+    const byYear = list => list.slice().sort((a, b) => parseInt(a) - parseInt(b));
+    let trophiesHtml = byYear(trophyYears.gold).map(yr => trophy('1st place trophy.png', 'Champion', yr)).join('')
+        + byYear(trophyYears.silver).map(yr => trophy('2nd place trophy.png', 'Runner-up', yr)).join('')
+        + byYear(trophyYears.bronze).map(yr => trophy('3rd place trophy.png', 'Third place', yr)).join('');
 
     if (!trophiesHtml) {
         trophiesHtml = `<p style="color:var(--text-muted); font-style:italic;">No podium finishes claimed yet in the realm.</p>`;
@@ -2835,7 +2884,7 @@ function renderStandingsTables() {
     `).join('');
 
     document.getElementById('playoff-standings-body').innerHTML = playArr.map(row => `
-        <tr><td><strong>${row.team}</strong></td><td>${row.wins}</td><td>${row.losses}</td><td>${(row.winPct * 100).toFixed(1)}%</td></tr>
+        <tr><td><strong>${row.team}</strong></td><td>${row.wins}</td><td>${row.losses}</td><td>${row.pts.toLocaleString()}</td><td>${row.against.toLocaleString()}</td><td>${(row.winPct * 100).toFixed(1)}%</td></tr>
     `).join('');
 }
 
@@ -2913,6 +2962,7 @@ window.onload = async () => {
     // Find this season's Sleeper league, and roll over to the next season once Sleeper has renewed it.
     // (The yearly save job in .github/workflows waits on this promise.)
     window.seasonReady = keepSeasonCurrent();
+    window.seasonReady.finally(() => { seasonLoaded = true; renderRecordBook(); });
 };
 
 window.onpopstate = () => {
@@ -3662,17 +3712,25 @@ function toggleRecapWeek(week) {
 }
 
 // =====================================================================
-//  RECORD BOOK: current season, built from each week's Sleeper lineups
-//  (starters only) and Sleeper's weekly player stats.
+//  RECORD BOOK: built from each week's Sleeper lineups (starters only)
+//  and Sleeper's weekly player stats. The current season's is on its own
+//  page (Current Season ▸ Record Book); a finished season's is at the bottom
+//  of its season page, saved in data/realm.js by the yearly job.
 // =====================================================================
 
-let recordBookView = 'week';
-let recordBookData = null;      // { key, weeksDone, teamWeeks }
-let recordBookLoading = false;
-let recordBookObserver = null;
+let seasonLoaded = false;        // this season's Sleeper data has been fetched (or failed)
+const recordBookViews = {};      // box id -> 'week' | 'season'
+const recordBookCache = {};      // `${leagueId}:${weeks}` -> { teamWeeks } (or { loading: true })
+const recordBookRenderers = {};  // box id -> redraw function
+const recordBookObservers = {};
 
+const RECORD_BOOK_POSITIONS = ['QB', 'RB', 'WR', 'TE', 'K', 'DEF'];
 const RECORD_BOOK_ROWS = [
     { key: 'tds', label: 'Touchdowns', unit: 'TD', hi: 'Most', lo: 'Least', dp: 0 },
+    { key: 'tdQB', label: 'QB touchdowns', unit: 'TD', hi: 'Most', lo: 'Least', dp: 0, sub: true },
+    { key: 'tdRB', label: 'RB touchdowns', unit: 'TD', hi: 'Most', lo: 'Least', dp: 0, sub: true },
+    { key: 'tdWR', label: 'WR touchdowns', unit: 'TD', hi: 'Most', lo: 'Least', dp: 0, sub: true },
+    { key: 'tdTE', label: 'TE touchdowns', unit: 'TD', hi: 'Most', lo: 'Least', dp: 0, sub: true },
     { key: 'QB', label: 'QB points', hi: 'Most', lo: 'Least' },
     { key: 'RB', label: 'RB points', hi: 'Most', lo: 'Least' },
     { key: 'WR', label: 'WR points', hi: 'Most', lo: 'Least' },
@@ -3687,105 +3745,165 @@ const RECORD_BOOK_ROWS = [
     { key: 'pa', label: 'Strength of schedule', hi: 'Hardest: most points against', lo: 'Easiest: fewest points against' }
 ];
 
+// Which house owns each roster in a Sleeper league. The current league can use its manual mappings;
+// past leagues match by Sleeper username.
+async function sleeperRosterHouses(leagueId) {
+    const [users, rosters] = await getSleeperLeagueBasics(leagueId);
+    const userMap = {};
+    (users || []).forEach(u => { userMap[u.user_id] = u.display_name; });
+    const out = {};
+    (rosters || []).forEach(r => {
+        out[r.roster_id] = leagueId === realmData.sleeperLeagueId ? resolveSleeperHouse(r, userMap)
+            : (SLEEPER_AUTO_HOUSE_MAP[r.owner_id] || SLEEPER_AUTO_HOUSE_MAP[userMap[r.owner_id]] || getOwnerName(userMap[r.owner_id] || `Roster #${r.roster_id}`));
+    });
+    return out;
+}
+
+// One row per house per regular-season week: points for and against, touchdowns (all and by
+// position), yards, field goals and points by position, for the starting lineup only.
+// weeks / rosterHouse are passed for the live season (already loaded); otherwise they're fetched.
+async function buildRecordBookRows({ leagueId, year, done, weeks, rosterHouse }) {
+    const [league, players] = await Promise.all([
+        sleeperFetchOnce(`league:${leagueId}`, `https://api.sleeper.app/v1/league/${leagueId}`, null),
+        getSleeperPlayers()
+    ]);
+    if (!rosterHouse) rosterHouse = await sleeperRosterHouses(leagueId);
+    if (!weeks) weeks = await Promise.all(Array.from({ length: done }, (_, i) =>
+        sleeperFetchOnce(`matchups:${leagueId}:${i + 1}`, `https://api.sleeper.app/v1/league/${leagueId}/matchups/${i + 1}`, [])));
+    const slots = ((league && league.roster_positions) || []).filter(p => p !== 'BN' && p !== 'IR' && p !== 'TAXI');
+    const stats = await Promise.all(Array.from({ length: done }, (_, i) =>
+        sleeperFetchOnce(`stats:${year}:${i + 1}`, `https://api.sleeper.app/v1/stats/nfl/regular/${year}/${i + 1}`, {})));
+    const round = n => Math.round(n * 100) / 100;
+    const teamWeeks = [];
+    for (let w = 1; w <= done; w++) {
+        const entries = (weeks[w - 1] || []).filter(m => m.matchup_id);
+        const st = stats[w - 1] || {};
+        entries.forEach(m => {
+            const opp = entries.find(o => o.matchup_id === m.matchup_id && o.roster_id !== m.roster_id);
+            if (!opp) return;
+            const row = { house: rosterHouse[m.roster_id] || `Roster #${m.roster_id}`, week: w,
+                pf: Number(m.points) || 0, pa: Number(opp.points) || 0,
+                tds: 0, tdQB: 0, tdRB: 0, tdWR: 0, tdTE: 0, passYd: 0, rushYd: 0, recYd: 0, fgm: 0,
+                QB: 0, RB: 0, WR: 0, TE: 0, K: 0, DEF: 0 };
+            (m.starters || []).forEach((pid, i) => {
+                if (!pid || pid === '0') return;
+                const slot = slots[i];
+                const pos = RECORD_BOOK_POSITIONS.includes(slot) ? slot
+                    : (players[pid] && players[pid].position) || (/^[A-Z]+$/.test(pid) ? 'DEF' : '');
+                if (RECORD_BOOK_POSITIONS.includes(pos)) row[pos] += Number((m.starters_points || [])[i]) || 0;
+                const s = st[pid] || {};
+                const tds = (s.pass_td || 0) + (s.rush_td || 0) + (s.rec_td || 0);
+                if (pos !== 'DEF') row.tds += tds;
+                if (row['td' + pos] !== undefined) row['td' + pos] += tds;
+                row.passYd += s.pass_yd || 0;
+                row.rushYd += s.rush_yd || 0;
+                row.recYd += s.rec_yd || 0;
+                if (pos === 'K') row.fgm += s.fgm || 0;
+            });
+            Object.keys(row).forEach(k => { if (typeof row[k] === 'number') row[k] = round(row[k]); });
+            teamWeeks.push(row);
+        });
+    }
+    return teamWeeks;
+}
+
+// Draws a record book into a box. src: { key, title, rows } with rows already known (saved seasons),
+// or { key, title, load } to build it from Sleeper once the box is on screen.
+function showRecordBook(boxId, src) {
+    const box = document.getElementById(boxId);
+    if (!box) return;
+    recordBookRenderers[boxId] = () => showRecordBook(boxId, src);
+    const view = recordBookViews[boxId] || 'week';
+    const header = `<div class="record-book-head">
+            <h3>📖 Record Book <span class="dr-sub">${src.title}</span></h3>
+            <div class="action-btn-group">
+                <button class="action-btn ${view === 'week' ? 'active' : ''}" onclick="setRecordBookView('${boxId}', 'week')">Single week</button>
+                <button class="action-btn ${view === 'season' ? 'active' : ''}" onclick="setRecordBookView('${boxId}', 'season')">Season average</button>
+            </div></div>`;
+    const cached = recordBookCache[src.key];
+    const rows = src.rows || (cached && cached.teamWeeks);
+    if (rows) { box.innerHTML = header + renderRecordBookTable(rows, view); return; }
+    box.innerHTML = header + `<p class="dr-empty">Opening the record book…</p>`;
+    if (cached) return; // already loading
+    // Player stats are a few MB for a season: load them only once the box is on screen.
+    if (recordBookObservers[boxId]) recordBookObservers[boxId].disconnect();
+    recordBookObservers[boxId] = new IntersectionObserver(entries => {
+        if (!entries.some(e => e.isIntersecting)) return;
+        recordBookObservers[boxId].disconnect();
+        if (recordBookCache[src.key]) return;
+        recordBookCache[src.key] = { loading: true };
+        src.load()
+            .then(teamWeeks => { recordBookCache[src.key] = { teamWeeks }; })
+            .catch(err => { console.error('Record book:', err); delete recordBookCache[src.key]; box.innerHTML = header + `<p class="dr-empty">Couldn't load the record book from Sleeper right now.</p>`; })
+            .finally(() => { if (recordBookCache[src.key]) recordBookRenderers[boxId](); });
+    }, { rootMargin: '300px' });
+    recordBookObservers[boxId].observe(box);
+}
+
+function setRecordBookView(boxId, view) {
+    recordBookViews[boxId] = view;
+    if (recordBookRenderers[boxId]) recordBookRenderers[boxId]();
+}
+
+// Current Season ▸ Record Book page.
 function renderRecordBook() {
     const box = document.getElementById('record-book');
     if (!box) return;
     const cs = getLiveSeason();
     const done = cs ? Math.min(getLiveCompletedWeek(cs) || 0, REG_SEASON_WEEKS) : 0;
-    if (!cs || !realmData.sleeperLeagueId || !liveWeekMatchups || !done) { box.innerHTML = ''; return; }
-    const key = `${liveWeekMatchups.leagueId}:${done}`;
-    const header = `<div class="record-book-head">
-            <h3>📖 Record Book <span class="dr-sub">${cs.year} regular season, through week ${done}</span></h3>
-            <div class="action-btn-group">
-                <button class="action-btn ${recordBookView === 'week' ? 'active' : ''}" onclick="setRecordBookView('week')">Single week</button>
-                <button class="action-btn ${recordBookView === 'season' ? 'active' : ''}" onclick="setRecordBookView('season')">Season average</button>
-            </div></div>`;
-    if (!recordBookData || recordBookData.key !== key) {
-        box.innerHTML = header + `<p class="dr-empty">Opening the record book…</p>`;
-        // Player stats are a few MB for a full season: load them only once the section is on screen.
-        if (recordBookObserver) recordBookObserver.disconnect();
-        recordBookObserver = new IntersectionObserver(entries => {
-            if (entries.some(e => e.isIntersecting)) { recordBookObserver.disconnect(); loadRecordBook(key, cs.year, done); }
-        }, { rootMargin: '300px' });
-        recordBookObserver.observe(box);
+    if (!seasonLoaded && realmData.sleeperLeagueId) {
+        box.innerHTML = `<div class="record-book-head"><h3>📖 Record Book</h3></div><p class="dr-empty">Opening the record book…</p>`;
         return;
     }
-    box.innerHTML = header + renderRecordBookTable(recordBookData.teamWeeks);
+    if (!cs || !realmData.sleeperLeagueId || !liveWeekMatchups || !done) {
+        // Before week 1 is final (or a new season without its league yet): point to last season's book
+        const last = (realmData.seasons || []).map(s => s.year).find(y => realmData.pastSeasonDetails[y] && (realmData.pastSeasonDetails[y].recordBook || realmData.pastSeasonDetails[y].sleeperLeagueId));
+        box.innerHTML = `<div class="record-book-head"><h3>📖 Record Book</h3></div>
+            <p class="dr-empty">${cs ? `The ${cs.year} record book opens once week 1 is final.` : 'The record book opens once week 1 is final.'}
+            ${last ? ` Last season's is on the <a href="#/past-season-${last}" onclick="switchPage('past-season-${last}'); return false;">${last} season page</a>.` : ''}</p>`;
+        return;
+    }
+    const leagueId = liveWeekMatchups.leagueId;
+    showRecordBook('record-book', {
+        key: `${leagueId}:${done}`,
+        title: `${cs.year} regular season, through week ${done}`,
+        load: () => buildRecordBookRows({ leagueId, year: cs.year, done, weeks: liveWeekMatchups.weeks, rosterHouse: liveWeekMatchups.rosterHouse })
+    });
 }
 
-function setRecordBookView(view) {
-    recordBookView = view;
-    renderRecordBook();
-}
-
-async function loadRecordBook(key, year, done) {
-    if (recordBookLoading) return;
-    recordBookLoading = true;
-    try {
-        const leagueId = liveWeekMatchups.leagueId;
-        const [league, players] = await Promise.all([
-            sleeperFetchOnce(`league:${leagueId}`, `https://api.sleeper.app/v1/league/${leagueId}`, null),
-            getSleeperPlayers()
-        ]);
-        const slots = ((league && league.roster_positions) || []).filter(p => p !== 'BN' && p !== 'IR' && p !== 'TAXI');
-        const stats = await Promise.all(Array.from({ length: done }, (_, i) =>
-            sleeperFetchOnce(`stats:${year}:${i + 1}`, `https://api.sleeper.app/v1/stats/nfl/regular/${year}/${i + 1}`, {})));
-        const teamWeeks = [];
-        for (let w = 1; w <= done; w++) {
-            const entries = (liveWeekMatchups.weeks[w - 1] || []).filter(m => m.matchup_id);
-            const st = stats[w - 1] || {};
-            entries.forEach(m => {
-                const opp = entries.find(o => o.matchup_id === m.matchup_id && o.roster_id !== m.roster_id);
-                if (!opp) return;
-                const row = { house: liveWeekMatchups.rosterHouse[m.roster_id] || `Roster #${m.roster_id}`, week: w,
-                    pf: Number(m.points) || 0, pa: Number(opp.points) || 0,
-                    tds: 0, passYd: 0, rushYd: 0, recYd: 0, fgm: 0, QB: 0, RB: 0, WR: 0, TE: 0, K: 0, DEF: 0 };
-                row.won = row.pf > row.pa; row.lost = row.pf < row.pa;
-                (m.starters || []).forEach((pid, i) => {
-                    if (!pid || pid === '0') return;
-                    const slot = slots[i];
-                    const pos = ['QB', 'RB', 'WR', 'TE', 'K', 'DEF'].includes(slot) ? slot
-                        : (players[pid] && players[pid].position) || (/^[A-Z]+$/.test(pid) ? 'DEF' : '');
-                    const pts = Number((m.starters_points || [])[i]) || 0;
-                    if (row[pos] !== undefined && ['QB', 'RB', 'WR', 'TE', 'K', 'DEF'].includes(pos)) row[pos] += pts;
-                    const s = st[pid] || {};
-                    if (pos !== 'DEF') row.tds += (s.pass_td || 0) + (s.rush_td || 0) + (s.rec_td || 0);
-                    row.passYd += s.pass_yd || 0;
-                    row.rushYd += s.rush_yd || 0;
-                    row.recYd += s.rec_yd || 0;
-                    if (pos === 'K') row.fgm += s.fgm || 0;
-                });
-                teamWeeks.push(row);
-            });
-        }
-        recordBookData = { key, teamWeeks };
-    } catch (err) {
-        console.error('Record book:', err);
-        recordBookData = { key, teamWeeks: [], error: true };
-    } finally {
-        recordBookLoading = false;
-        renderRecordBook();
+// Bottom of a past season's page: the saved record book, or built from Sleeper until it's saved.
+function renderPastRecordBook(year) {
+    const details = realmData.pastSeasonDetails && realmData.pastSeasonDetails[year];
+    const box = document.getElementById(`past-record-book-${year}`);
+    if (!details || !box) return;
+    const done = draftRegularSeasonWeeks(year);
+    if (details.recordBook && details.recordBook.length) {
+        showRecordBook(box.id, { key: `saved:${year}`, title: `${year} regular season`, rows: details.recordBook });
+    } else if (details.sleeperLeagueId) {
+        const leagueId = details.sleeperLeagueId;
+        showRecordBook(box.id, { key: `${leagueId}:${done}`, title: `${year} regular season`, load: () => buildRecordBookRows({ leagueId, year, done }) });
+    } else {
+        box.innerHTML = ''; // seasons before Sleeper have no lineup data
     }
 }
 
-function renderRecordBookTable(teamWeeks) {
+function renderRecordBookTable(teamWeeks, view) {
     if (!teamWeeks.length) return `<p class="dr-empty">Couldn't load the record book from Sleeper right now.</p>`;
-    const season = recordBookView === 'season';
+    const season = view === 'season';
     // Each record: the list of candidates { house, value, week? } for one row/side.
     const candidates = (rowKey, side) => {
+        const field = rowKey === 'luck' ? 'pf' : rowKey;
         if (!season) {
             let list = teamWeeks;
-            if (rowKey === 'luck') list = side === 'hi' ? teamWeeks.filter(r => r.lost) : teamWeeks.filter(r => r.won);
-            const field = rowKey === 'luck' ? 'pf' : rowKey;
-            return list.map(r => ({ house: r.house, value: r[field], week: r.week }));
+            if (rowKey === 'luck') list = side === 'hi' ? teamWeeks.filter(r => r.pf < r.pa) : teamWeeks.filter(r => r.pf > r.pa);
+            return list.filter(r => r[field] !== undefined).map(r => ({ house: r.house, value: r[field], week: r.week }));
         }
         const byHouse = {};
         teamWeeks.forEach(r => { (byHouse[r.house] = byHouse[r.house] || []).push(r); });
         return Object.entries(byHouse).map(([house, rows]) => {
-            let list = rows;
-            if (rowKey === 'luck') list = side === 'hi' ? rows.filter(r => r.lost) : rows.filter(r => r.won);
+            let list = rows.filter(r => r[field] !== undefined);
+            if (rowKey === 'luck') list = side === 'hi' ? list.filter(r => r.pf < r.pa) : list.filter(r => r.pf > r.pa);
             if (!list.length) return null;
-            const field = rowKey === 'luck' ? 'pf' : rowKey;
             return { house, value: list.reduce((s, r) => s + r[field], 0) / list.length };
         }).filter(Boolean);
     };
@@ -3799,14 +3917,15 @@ function renderRecordBookTable(teamWeeks) {
         if (!winners.length) return `<td><span class="rb-label">${side === 'hi' ? row.hi : row.lo}</span>-</td>`;
         const dp = season ? 1 : (row.dp !== undefined ? row.dp : 2);
         const value = `${winners[0].value.toFixed(dp)}${row.unit ? ' ' + row.unit : ''}`;
-        const shown = winners.length > 4 ? winners.slice(0, 3) : winners;
-        let who = shown.map(c => `${formatNameWithBanner(c.house)}${c.week ? ` <span class="dr-muted">Wk ${c.week}</span>` : ''}`).join(', ');
-        if (shown.length < winners.length) who += ` <span class="dr-muted">and ${winners.length - shown.length} more</span>`;
+        // A big tie (often zero touchdowns at a position) reads better as a count than a list
+        const who = winners.length > 4
+            ? `<span class="dr-muted">${winners.length} ${season ? 'houses' : 'team-weeks'} tied</span>`
+            : winners.map(c => `${formatNameWithBanner(c.house)}${c.week ? ` <span class="dr-muted">Wk ${c.week}</span>` : ''}`).join(', ');
         return `<td><span class="rb-label">${side === 'hi' ? row.hi : row.lo}</span><div class="rb-who">${who}</div><div class="rb-val">${value}</div></td>`;
     };
     return `<div class="table-container"><table class="table-compact record-book-table">
         <thead><tr><th>Record</th><th>${season ? 'Highest season average' : 'Best single week'}</th><th>${season ? 'Lowest season average' : 'Worst single week'}</th></tr></thead>
-        <tbody>${RECORD_BOOK_ROWS.map(row => `<tr><td><strong>${row.label}</strong></td>${cell(row, 'hi')}${cell(row, 'lo')}</tr>`).join('')}</tbody>
+        <tbody>${RECORD_BOOK_ROWS.map(row => `<tr class="${row.sub ? 'rb-sub' : ''}"><td><strong>${row.label}</strong></td>${cell(row, 'hi')}${cell(row, 'lo')}</tr>`).join('')}</tbody>
     </table></div>
-    <p class="dr-note">Starters only, regular season. Touchdowns are passing, rushing and receiving touchdowns. Yards count every starter, so a quarterback's rushing yards count as rushing. ${season ? 'Season averages are per game; luck averages only the games lost or won.' : 'Tied records list up to four entries.'}</p>`;
+    <p class="dr-note">Starters only, regular season. Touchdowns are passing, rushing and receiving touchdowns; by position, they count for the starter's position (a flex player by his own). Yards count every starter, so a quarterback's rushing yards count as rushing. ${season ? 'Season averages are per game; luck averages only the games lost or won.' : 'Ties of more than four are shown as a count.'}</p>`;
 }

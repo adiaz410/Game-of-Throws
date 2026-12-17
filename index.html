@@ -33,7 +33,14 @@
             </div>
         </div>
 
-        <button class="nav-btn" onclick="switchPage('current-season')">Current Season</button>
+        <!-- Nested Current Season Dropdown -->
+        <div class="dropdown">
+            <button class="dropdown-toggle" id="current-season-tab">Current Season ▾</button>
+            <div class="dropdown-content">
+                <button onclick="switchPage('current-season')">This Season</button>
+                <button onclick="switchPage('record-book')">Record Book</button>
+            </div>
+        </div>
 
         <!-- Nested History Dropdown -->
         <div class="dropdown">
@@ -268,11 +275,13 @@
                     </div>
                 </div>
                 <div class="matchups-grid" id="sleeper-matchups-grid">
-                    <p style="color: var(--text-muted); font-style: italic;">Configure your Sleeper League ID in the settings to load weekly matchups.</p>
+                    <p style="color: var(--text-muted); font-style: italic;">Loading this week's matchups from Sleeper…</p>
                 </div>
             </div>
+        </section>
 
-            <!-- Record book: filled from Sleeper lineups and player stats once it scrolls into view -->
+        <!-- RECORD BOOK PAGE (Current Season ▸ Record Book): filled from Sleeper lineups and player stats -->
+        <section id="record-book-page" class="page">
             <div id="record-book" class="record-book"></div>
         </section>
 
@@ -420,6 +429,8 @@
                                 <th onclick="sortStandingsTable('playoff', 'team')">Team ↕</th>
                                 <th onclick="sortStandingsTable('playoff', 'wins')">Wins ↕</th>
                                 <th onclick="sortStandingsTable('playoff', 'losses')">Losses ↕</th>
+                                <th onclick="sortStandingsTable('playoff', 'pts')">Points ↕</th>
+                                <th onclick="sortStandingsTable('playoff', 'against')">Against ↕</th>
                                 <th onclick="sortStandingsTable('playoff', 'winPct')">Win % ↕</th>
                             </tr>
                         </thead>
