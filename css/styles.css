@@ -1454,6 +1454,10 @@ button.bowl-title.bowl-link:hover { background: rgba(255, 77, 79, 0.18); }
 .record-book-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 0.75rem; }
 .record-book-head h3 { font-family: 'Cinzel', serif; color: var(--border-gold); font-size: 1.4rem; margin: 0; }
 .record-book-table td { vertical-align: top; }
+#record-book-page .record-book { margin-top: 0; }
+.record-book .table-container { max-height: none; }
+.record-book-table tr.rb-sub td:first-child strong { font-weight: 500; color: var(--text-muted); padding-left: 1rem; position: relative; }
+.record-book-table tr.rb-sub td:first-child strong::before { content: '↳'; position: absolute; left: 0; opacity: 0.6; }
 .rb-label { display: block; font-family: var(--font-ui); font-size: 0.64rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); }
 .rb-who { font-size: 0.9rem; }
 .rb-who .name-banner-icon { width: 16px; height: 22px; }
@@ -1477,3 +1481,76 @@ button.bowl-title.bowl-link:hover { background: rgba(255, 77, 79, 0.18); }
     .prestige-table th:nth-child(2) { z-index: 11; background: var(--surface-2); }
     .prestige-table th, .prestige-table td { white-space: nowrap; }
 }
+
+/* Trophy Case: each trophy with the season it was won */
+.profile-trophy { margin: 0; display: flex; flex-direction: column; align-items: center; }
+.profile-trophy figcaption {
+    margin-top: -0.35rem;
+    font-family: var(--font-ui); font-size: 0.72rem; font-weight: 600;
+    letter-spacing: 0.06em; color: var(--text-muted); font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Playoff bracket round headings ---------- */
+.bracket-round-title.round-title {
+    display: flex !important; flex-direction: column; align-items: center; gap: 0.1rem;
+    border-bottom: none !important; padding-bottom: 0 !important; margin-bottom: 0.35rem !important;
+    font-size: inherit !important; letter-spacing: normal; text-transform: none;
+}
+.round-title .rt-eyebrow {
+    font-family: var(--font-ui); font-size: 0.58rem; font-weight: 700;
+    letter-spacing: 0.16em; text-transform: uppercase; color: var(--text-muted);
+}
+.round-title .rt-name {
+    font-family: 'Cinzel', serif; font-weight: 700; font-size: 0.86rem; letter-spacing: 0.04em;
+    color: var(--border-gold); padding: 0.15rem 0.7rem; border-radius: 999px;
+    border: 1px solid var(--gold-line); background: rgba(201,164,92,0.07); white-space: nowrap;
+}
+/* The Championship: the biggest game of the year */
+.bracket-final-wrap {
+    position: relative; padding: 0.5rem 0.45rem 0.45rem; border-radius: 12px;
+    border: 1px solid var(--border-gold);
+    background: radial-gradient(120% 90% at 50% 0%, rgba(242,201,76,0.16) 0%, rgba(201,164,92,0.05) 45%, transparent 75%);
+    box-shadow: 0 0 0 1px rgba(242,201,76,0.12), 0 10px 32px -12px rgba(242,201,76,0.45);
+}
+.round-title.rt-final .rt-eyebrow { color: var(--gold-bright); }
+.round-title.rt-final .rt-name {
+    font-size: 1.02rem; color: #1a1408; border-color: transparent;
+    background: linear-gradient(135deg, #f6dd8a 0%, #d4a94a 50%, #f2c94c 100%);
+    box-shadow: 0 2px 12px -2px rgba(242,201,76,0.6);
+}
+.bracket-final-wrap .bracket-matchup { border-color: var(--border-gold) !important; background: rgba(20,17,10,0.75); }
+/* Third Place Game: bronze, in the body serif */
+.bracket-third-wrap { margin-top: 0.9rem; }
+.round-title.rt-third .rt-eyebrow { color: #a8724a; }
+.round-title.rt-third .rt-name {
+    font-family: 'Lora', serif; font-style: italic; font-weight: 600; font-size: 0.8rem; letter-spacing: 0.02em;
+    color: #d99a5b; border-color: rgba(217,154,91,0.45); background: rgba(217,154,91,0.08);
+}
+.bracket-third-wrap .bracket-matchup { border-color: rgba(217,154,91,0.4) !important; }
+/* Headings stay at the top of each round; the games spread out below them */
+.bracket-round:has(> .round-title) { justify-content: flex-start !important; }
+.bracket-round > .bracket-matchup { margin-top: auto; margin-bottom: auto !important; }
+
+/* ---------- Season standings: byes, playoff spots and the playoff line ---------- */
+.season-standings tr.seed-bye td:first-child { box-shadow: inset 4px 0 0 var(--gold-bright); }
+.season-standings tr.seed-playoff td:first-child { box-shadow: inset 4px 0 0 rgba(201,164,92,0.45); }
+.season-standings tr.seed-bye td { background: rgba(242,201,76,0.07); }
+.season-standings tr.seed-playoff td { background: rgba(201,164,92,0.03); }
+.season-standings tr.seed-out td { opacity: 0.72; }
+.season-standings tr.seed-bye-line td { border-bottom: 1px dashed rgba(242,201,76,0.35); }
+.season-standings tr.seed-cut-line td { border-bottom: 2px solid var(--border-gold); }
+.seed-tag {
+    display: inline-block; margin-left: 0.3rem; padding: 0.05rem 0.35rem; border-radius: 999px; vertical-align: middle;
+    font-family: var(--font-ui); font-size: 0.55rem; font-weight: 700; letter-spacing: 0.08em;
+}
+.seed-tag.bye { color: #1a1408; background: var(--gold-bright); }
+.seed-legend {
+    display: flex; flex-wrap: wrap; gap: 0.4rem 1.1rem; margin: 0.5rem 0 0.25rem;
+    font-family: var(--font-ui); font-size: 0.72rem; color: var(--text-muted);
+}
+.seed-legend span { display: inline-flex; align-items: center; gap: 0.35rem; }
+.seed-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+.seed-swatch.bye { background: var(--gold-bright); }
+.seed-swatch.playoff { background: rgba(201,164,92,0.45); }
+.seed-swatch.cut { width: 16px; height: 0; border-top: 2px solid var(--border-gold); border-radius: 0; }
+.season-standings td:first-child { white-space: nowrap; }

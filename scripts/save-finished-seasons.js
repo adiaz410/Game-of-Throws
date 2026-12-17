@@ -2,6 +2,8 @@
 // instead of rebuilding them from Sleeper on every visit.
 // Run by .github/workflows/save-finished-seasons.yml each February. It opens the site in a headless
 // browser, lets the site's own code archive any finished season, and writes the result back.
+// It also saves each finished Sleeper season's record book (weekly lineup stats), so its season
+// page doesn't have to rebuild it from Sleeper's player stats.
 //
 // Usage: node scripts/save-finished-seasons.js <site url> <path to data/realm.js>
 const fs = require('fs');
@@ -35,8 +37,17 @@ if (!siteUrl || !realmPath) {
             await archiveCurrentSeason(nextId || '');
         }
         const added = Object.keys(realmData.pastSeasonDetails || {}).filter(y => !before.includes(y));
+        // Record books for finished Sleeper seasons that don't have one saved yet
+        const books = [];
+        for (const [y, d] of Object.entries(realmData.pastSeasonDetails || {})) {
+            if (!d.sleeperLeagueId || (d.recordBook && d.recordBook.length)) continue;
+            const rows = await buildRecordBookRows({ leagueId: d.sleeperLeagueId, year: y, done: draftRegularSeasonWeeks(y) });
+            if (rows.length) { d.recordBook = rows; books.push(`${y} (${rows.length} team-weeks)`); }
+        }
         const keep = ['standings', 'seasons', 'pastSeasonDetails', 'currentSeason', 'sleeperLeagueId'];
-        return { added, data: Object.fromEntries(keep.map(k => [k, realmData[k]])) };
+        // Only a rollover changes the season in progress; otherwise keep the file's copy of it
+        const source = added.length ? realmData : Object.assign({}, realmData, { standings: REALM_DATA.standings, currentSeason: REALM_DATA.currentSeason, sleeperLeagueId: REALM_DATA.sleeperLeagueId });
+        return { added, books, data: Object.fromEntries(keep.map(k => [k, source[k]])) };
     });
     await browser.close();
 
@@ -44,10 +55,11 @@ if (!siteUrl || !realmPath) {
         console.error('The site reported errors, so nothing was saved:\n' + errors.join('\n'));
         process.exit(1);
     }
-    if (!result.added.length) {
-        console.log('No newly finished season. data/realm.js is unchanged.');
+    if (!result.added.length && !result.books.length) {
+        console.log('No newly finished season or missing record book. data/realm.js is unchanged.');
         return;
     }
+    if (result.books.length) console.log(`Saving record books: ${result.books.join(', ')}.`);
     for (const y of result.added) {
         const d = result.data.pastSeasonDetails[y];
         const champ = d.championship && (d.championship.winner === 2 ? d.championship.t2 : d.championship.t1);
@@ -59,5 +71,11 @@ if (!siteUrl || !realmPath) {
     }
     const old = fs.readFileSync(realmPath, 'utf8');
     const header = old.slice(0, old.indexOf('const REALM_DATA'));
-    fs.writeFileSync(realmPath, header + 'const REALM_DATA = ' + JSON.stringify(result.data, null, 1) + ';\n');
+    // One line per record book row keeps the file readable
+    const rows = [];
+    const json = JSON.stringify(result.data, (k, v) => {
+        if (v && typeof v === 'object' && !Array.isArray(v) && 'week' in v && 'tds' in v) { rows.push(JSON.stringify(v)); return `@@RB${rows.length - 1}@@`; }
+        return v;
+    }, 1).replace(/"@@RB(\d+)@@"/g, (_, i) => rows[i]);
+    fs.writeFileSync(realmPath, header + 'const REALM_DATA = ' + json + ';\n');
 })().catch(err => { console.error(err); process.exit(1); });
