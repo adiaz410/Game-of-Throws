@@ -290,37 +290,9 @@ td input:focus, td select:focus, .edit-form-container input:focus, .edit-form-co
     border-color: var(--border-gold);
 }
 
-.edit-form-container {
-    display: none;
-    background: var(--bg-panel);
-    border: 1px solid var(--border-gold);
-    padding: 1.5rem;
-    margin-bottom: 2rem;
-    box-shadow: 0 8px 16px rgba(0,0,0,0.5);
-}
 
-.edit-form-container.active {
-    display: block;
-}
 
-.edit-row {
-    display: grid;
-    grid-template-columns: 2fr 1fr auto;
-    gap: 1rem;
-    align-items: center;
-    margin-bottom: 1rem;
-    background: var(--surface-2);
-    padding: 0.75rem;
-    border: 1px solid var(--line);
-}
 
-.edit-row label {
-    font-family: 'Cinzel', serif;
-    font-size: 0.8rem;
-    color: var(--border-gold);
-    display: block;
-    margin-bottom: 0.2rem;
-}
 
 .matchups-grid {
     display: grid;
@@ -671,16 +643,7 @@ td input:focus, td select:focus, .edit-form-container input:focus, .edit-form-co
     color: var(--bg-dark);
 }
 
-.danger-btn {
-    background: #3a1515;
-    color: #ff9999;
-    border: 1px solid #8b0000;
-}
 
-.danger-btn:hover {
-    background: #8b0000;
-    color: #ffffff;
-}
 
 .points-rule-box {
     background: var(--bg-panel);
@@ -906,8 +869,6 @@ h3 { letter-spacing: 0.02em; }
     font-weight: 600;
 }
 .action-btn.primary:hover { filter: brightness(1.08); color: #1a1408; }
-.danger-btn { background: rgba(220, 60, 60, 0.1); color: #ff9b9b; border-color: rgba(220,60,60,0.35); }
-.danger-btn:hover { background: #b02a2a; color: #fff; border-color: transparent; }
 
 td input, td select, .edit-form-container input, .edit-form-container select,
 .past-season-input, .current-season-input, .duel-card input, .duel-card select, textarea, .ui-select {
@@ -930,15 +891,12 @@ td input:focus, td select:focus, .edit-form-container input:focus, .edit-form-co
 :focus-visible { outline: 2px solid var(--border-gold); outline-offset: 2px; }
 
 /* ---------- Panels & forms ---------- */
-.edit-form-container, .points-rule-box, .bracket-container, .champion-card, .medal-trophy-item {
+.points-rule-box, .bracket-container, .champion-card, .medal-trophy-item {
     background: var(--bg-panel);
     border: 1px solid var(--line);
     border-radius: var(--radius);
     box-shadow: var(--shadow);
 }
-.edit-form-container { border-color: var(--gold-line); padding: 1.5rem; }
-.edit-row { background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; }
-.edit-row label { font-family: var(--font-ui); font-size: 0.72rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); }
 .points-rule-box {
     font-family: var(--font-ui);
     font-size: 0.85rem;
@@ -1380,26 +1338,6 @@ tr:hover td { background: #1a1d24 !important; }
 .duel-stats .duel-stat-box:first-child { text-align: left; border-right: 1px solid var(--line); }
 .duel-stats .duel-stat-box:last-child { text-align: right; }
 
-/* ---- Admin password box ---- */
-.pw-overlay {
-    position: fixed; inset: 0; z-index: 1000;
-    background: rgba(5, 6, 9, 0.7);
-    backdrop-filter: blur(4px);
-    display: flex; align-items: center; justify-content: center;
-    padding: 1rem;
-}
-.pw-dialog {
-    width: 100%; max-width: 360px;
-    background: linear-gradient(180deg, var(--surface-2) 0%, var(--bg-panel) 100%);
-    border: 1px solid var(--gold-line);
-    border-radius: var(--radius);
-    box-shadow: var(--shadow);
-    padding: 1.25rem 1.35rem;
-    display: flex; flex-direction: column; gap: 0.85rem;
-}
-.pw-dialog h3 { font-family: 'Cinzel', serif; color: var(--border-gold); font-size: 1.05rem; margin: 0; }
-.pw-dialog input { width: 100%; }
-.pw-actions { display: flex; justify-content: flex-end; gap: 0.6rem; }
 
 /* ---- Rivalries ---- */
 .riv-intro { color: var(--text-muted); font-style: italic; margin: -0.5rem 0 1.25rem; }
