@@ -1,97 +1,6 @@
-const standardSeasonTemplate = {
-    standings: [
-        { team: "House Targaryen (Jon)", owner: "Jon", w: 11, l: 3, pts: 1540, against: 1300 },
-        { team: "House Stark (Arya)", owner: "Arya", w: 10, l: 4, pts: 1490, against: 1320 },
-        { team: "House Lannister (Tyrion)", owner: "Tyrion", w: 9, l: 5, pts: 1420, against: 1380 },
-        { team: "House Baratheon (Stannis)", owner: "Stannis", w: 8, l: 6, pts: 1380, against: 1350 },
-        { team: "House Tyrell (Margaery)", owner: "Margaery", w: 8, l: 6, pts: 1350, against: 1360 },
-        { team: "House Martell (Oberyn)", owner: "Oberyn", w: 7, l: 7, pts: 1300, against: 1310 },
-        { team: "House Greyjoy (Theon)", owner: "Theon", w: 7, l: 7, pts: 1280, against: 1290 },
-        { team: "House Bolton (Ramsay)", owner: "Ramsay", w: 6, l: 8, pts: 1250, against: 1280 },
-        { team: "House Mormont (Jorah)", owner: "Jorah", w: 6, l: 8, pts: 1210, against: 1260 },
-        { team: "House Tully (Edmure)", owner: "Edmure", w: 5, l: 9, pts: 1180, against: 1240 },
-        { team: "House Arryn (Robin)", owner: "Robin", w: 4, l: 10, pts: 1100, against: 1220 },
-        { team: "Night's Watch (Samwell)", owner: "Samwell", w: 3, l: 11, pts: 1050, against: 1200 }
-    ],
-    quarterfinals: [
-        { t1: "House Lannister (Tyrion)", t2: "House Martell (Oberyn)", winner: 1 },
-        { t1: "House Baratheon (Stannis)", t2: "House Tyrell (Margaery)", winner: 1 }
-    ],
-    semifinals: [
-        { t1: "House Targaryen (Jon)", t2: "House Baratheon (Stannis)", winner: 1 },
-        { t1: "House Stark (Arya)", t2: "House Lannister (Tyrion)", winner: 1 }
-    ],
-    thirdPlaceGame: { t1: "House Baratheon (Stannis)", t2: "House Lannister (Tyrion)", winner: 1 },
-    championship: { t1: "House Targaryen (Jon)", t2: "House Stark (Arya)", winner: 1 }
-};
-
-const specific2023Template = {
-    standings: [
-        { team: "House Stark (Arya)", owner: "Arya", w: 10, l: 3, pts: 1520, against: 1300 },
-        { team: "House Targaryen (Jon)", owner: "Jon", w: 9, l: 4, pts: 1480, against: 1310 },
-        { team: "House Lannister (Tyrion)", owner: "Tyrion", w: 8, l: 5, pts: 1410, against: 1350 },
-        { team: "House Baratheon (Stannis)", owner: "Stannis", w: 8, l: 5, pts: 1390, against: 1340 },
-        { team: "House Tyrell (Margaery)", owner: "Margaery", w: 7, l: 6, pts: 1340, against: 1330 },
-        { team: "House Martell (Oberyn)", owner: "Oberyn", w: 7, l: 6, pts: 1310, against: 1320 },
-        { team: "House Greyjoy (Theon)", owner: "Theon", w: 6, l: 7, pts: 1260, against: 1280 },
-        { team: "House Bolton (Ramsay)", owner: "Ramsay", w: 5, l: 8, pts: 1220, against: 1250 },
-        { team: "House Mormont (Jorah)", owner: "Jorah", w: 4, l: 9, pts: 1150, against: 1220 },
-        { team: "House Tully (Edmure)", owner: "Edmure", w: 3, l: 10, pts: 1080, against: 1200 }
-    ],
-    quarterfinals: [
-        { t1: "House Lannister (Tyrion)", t2: "House Martell (Oberyn)", winner: 1 },
-        { t1: "House Baratheon (Stannis)", t2: "House Tyrell (Margaery)", winner: 1 }
-    ],
-    semifinals: [
-        { t1: "House Stark (Arya)", t2: "House Baratheon (Stannis)", winner: 1 },
-        { t1: "House Targaryen (Jon)", t2: "House Lannister (Tyrion)", winner: 1 }
-    ],
-    thirdPlaceGame: { t1: "House Baratheon (Stannis)", t2: "House Lannister (Tyrion)", winner: 1 },
-    championship: { t1: "House Stark (Arya)", t2: "House Targaryen (Jon)", winner: 1 }
-};
-
-const WORKER_URL = 'https://game-of-throws.a-diaz628.workers.dev/';
-
-let saveTimeout = null;
-
-async function saveRealmData(data) {
-    // 1. Always update local storage instantly for a snappy UI
-    localStorage.setItem('gameOfThrowsData', JSON.stringify(data));
-
-    // 2. Clear any pending save timer so rapid consecutive saves get bundled into one
-    if (saveTimeout) clearTimeout(saveTimeout);
-
-    // 3. Automatically push to the cloud after 1.5 seconds of inactivity
-    saveTimeout = setTimeout(async () => {
-        try {
-            let response = await fetch(WORKER_URL, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + adminKey },
-                body: JSON.stringify(data)
-            });
-
-            if (response.status === 401 || response.status === 403) {
-                forgetAdminKey();
-                alert("Your changes were NOT saved to the server: the password was missing or has changed. Click ⚙️ to unlock again, then redo the change.");
-                return;
-            }
-            if (!response.ok) {
-                let errorText = await response.text();
-                console.error("Cloudflare Worker Error Details:", errorText);
-                throw new Error(`Server returned ${response.status}: ${errorText}`);
-            }
-            console.log("Cloud sync successful!");
-        } catch (error) {
-            console.warn("Cloud sync failed:", error.message);
-            alert("Your changes couldn't be saved to the server right now (" + error.message + "). They're kept in this browser; try the change again later.");
-        }
-    }, 1500); // 1.5 second delay
-}
-
 // Permanent automatic map from Sleeper Owner/User IDs to Custom House Names
 
 let realmData = {};
-let editModes = { teams: false, currentSeason: false, pastSeason: null, gazette: false };
 let activePageId = 'landing';
 	let h2hViewMode = 'cards';
 let teamSortColumn = 'team';
@@ -103,232 +12,9 @@ let standingsSortState = {
     playoff: { column: 'winPct', direction: 'desc' }
 };
 
-// ---------- Admin access ----------
-// The password is never stored in the site's code. It is checked by the Cloudflare worker, which also
-// refuses any save that doesn't carry it. Once accepted, it's kept for this browser tab only.
-const ADMIN_KEY_STORAGE = 'gotAdminKey';
-let adminKey = sessionStorage.getItem(ADMIN_KEY_STORAGE) || '';
-
-// Shows a small password box (typing is hidden) and resolves with what was entered, or null if cancelled.
-function askForPassword(title) {
-    return new Promise(resolve => {
-        const overlay = document.createElement('div');
-        overlay.className = 'pw-overlay';
-        overlay.innerHTML = `
-            <form class="pw-dialog" autocomplete="on">
-                <h3>${title}</h3>
-                <input type="text" name="username" value="admin" autocomplete="username" hidden>
-                <input type="password" name="password" class="ui-select" placeholder="Password" autocomplete="current-password" required>
-                <p class="pw-error" hidden></p>
-                <div class="pw-actions">
-                    <button type="button" class="action-btn" data-cancel>Cancel</button>
-                    <button type="submit" class="action-btn primary">Unlock</button>
-                </div>
-            </form>`;
-        const form = overlay.querySelector('form');
-        const input = overlay.querySelector('input[type=password]');
-        const close = (value) => { overlay.remove(); resolve(value); };
-        form.addEventListener('submit', e => { e.preventDefault(); close(input.value); });
-        overlay.querySelector('[data-cancel]').addEventListener('click', () => close(null));
-        overlay.addEventListener('keydown', e => { if (e.key === 'Escape') close(null); });
-        overlay.addEventListener('mousedown', e => { if (e.target === overlay) close(null); });
-        document.body.appendChild(overlay);
-        input.focus();
-    });
-}
-
-// Asks the worker whether a password is right. Returns true / false, or null if the worker couldn't be reached.
-async function checkAdminPassword(password) {
-    try {
-        const res = await fetch(WORKER_URL + 'auth', { method: 'POST', headers: { 'Authorization': 'Bearer ' + password } });
-        if (res.ok) return true;
-        if (res.status === 401 || res.status === 403) return false;
-        return null;
-    } catch (e) {
-        return null;
-    }
-}
-
-// Makes sure this tab is unlocked. Resolves true when it is.
-async function ensureAdmin(title) {
-    if (adminKey) return true;
-    const pwd = await askForPassword(title);
-    if (pwd === null || pwd === '') return false;
-    const ok = await checkAdminPassword(pwd);
-    if (ok === null) { alert("Couldn't reach the server to check the password. Please try again."); return false; }
-    if (!ok) { alert("Incorrect password!"); return false; }
-    adminKey = pwd;
-    sessionStorage.setItem(ADMIN_KEY_STORAGE, pwd);
-    return true;
-}
-
-function forgetAdminKey() {
-    adminKey = '';
-    sessionStorage.removeItem(ADMIN_KEY_STORAGE);
-}
-
-async function requestPassword(page) {
-    let isEditing = false;
-    if (page === 'teams') isEditing = editModes.teams;
-    else if (page === 'matchups') isEditing = editModes.matchups;
-    else if (page === 'current-edit') isEditing = editModes.currentSeason;
-    else if (page === 'gazette-edit') isEditing = editModes.gazette;
-    else if (page.startsWith('delete-season-')) {
-        let yr = page.replace('delete-season-', '');
-        if (await ensureAdmin("Enter password to delete season")) deleteSeason(yr);
-        return;
-    }
-
-    if (isEditing) {
-        if (page === 'sleeper-settings') toggleSleeperSettings();
-        else if (page === 'gazette-edit') toggleGazetteEdit();
-        else toggleEdit(page);
-    } else if (await ensureAdmin("Enter password to edit")) {
-        if (page === 'promote-season') concludeCurrentSeason();
-        else if (page === 'gazette-edit') toggleGazetteEdit();
-        else toggleEdit(page);
-    }
-}
-
-function toggleEdit(page) {
-    if (page === 'teams') editModes.teams = !editModes.teams;
-    else if (page === 'matchups') editModes.matchups = !editModes.matchups;
-    else if (page === 'current-edit') editModes.currentSeason = !editModes.currentSeason;
-    else if (page.startsWith('past-season-')) {
-        let yr = page.replace('past-season-', '');
-    }
-    renderData();
-}
-
-function toggleGazetteEdit() {
-    editModes.gazette = !editModes.gazette;
-    const container = document.getElementById('gazette-edit-container');
-    if (container) container.classList.toggle('active', editModes.gazette);
-    const btn = document.getElementById('btn-gazette-edit');
-    if (btn) btn.textContent = editModes.gazette ? "⚙️ Close Editor" : "⚙️ Edit";
-    
-    if (editModes.gazette && realmData.gazette) {
-document.getElementById('gazette-title-input').value = realmData.gazette.title || '';
-document.getElementById('gazette-author-input').value = realmData.gazette.author || '';
-document.getElementById('gazette-content-input').value = realmData.gazette.content || '';
-    }
-
-    // Re-render the gazette posts so the delete buttons appear/disappear dynamically
-    renderGazette();
-}
-
-async function saveGazette() {
-    if (!realmData.gazettePosts) realmData.gazettePosts = [];
-    
-    let title = document.getElementById('gazette-title-input').value.trim();
-    let author = document.getElementById('gazette-author-input').value.trim();
-    let content = document.getElementById('gazette-content-input').value.trim();
-    
-    if (!title && !content) {
-alert("Please provide a title or content for the dispatch.");
-return;
-    }
-
-    let newPost = {
-id: Date.now(),
-title: title || "Untitled Dispatch",
-author: author || "Grand Maester",
-content: content || "",
-date: new Date().toLocaleDateString()
-    };
-
-    // Prepend so newest is always first
-    realmData.gazettePosts.unshift(newPost);
-    
-    await saveRealmData(realmData);
-    
-    // Reset form fields and close editor
-    document.getElementById('gazette-title-input').value = '';
-    document.getElementById('gazette-author-input').value = '';
-    document.getElementById('gazette-content-input').value = '';
-    editModes.gazette = false;
-    document.getElementById('gazette-edit-container').classList.remove('active');
-    document.getElementById('btn-gazette-edit').textContent = "⚙️ Edit";
-    
-    renderGazette();
-}
-
 function renderGazette() {
-    renderGazettePosts();
     const box = document.getElementById('gazette-recaps');
     if (box) box.innerHTML = renderWeeklyRecaps();
-}
-
-function renderGazettePosts() {
-    const container = document.getElementById('gazette-display-container');
-    if (!container) return;
-
-    if (!realmData.gazettePosts && realmData.gazette) {
-realmData.gazettePosts = [ { id: 1, ...realmData.gazette, date: "" } ];
-    }
-
-    let posts = realmData.gazettePosts || [];
-
-    // Toggle multi-select delete action bar inside the edit container if open
-    let batchDeleteContainer = document.getElementById('gazette-batch-actions');
-    if (editModes.gazette) {
-if (!batchDeleteContainer) {
-    let editContainer = document.getElementById('gazette-edit-container');
-    if (editContainer) {
-        let batchDiv = document.createElement('div');
-        batchDiv.id = 'gazette-batch-actions';
-        batchDiv.style.cssText = "margin-top: 1.5rem; padding-top: 1rem; border-top: 1px dashed var(--line); display: flex; justify-content: space-between; align-items: center;";
-        batchDiv.innerHTML = `
-            <span style="font-family:'Cinzel',serif; font-size:0.85rem; color:var(--border-gold);">Batch Management</span>
-            <button class="action-btn danger-btn" onclick="deleteGazetteEntry()">🗑️ Delete Selected Dispatches</button>
-        `;
-        editContainer.appendChild(batchDiv);
-    }
-} else {
-    batchDeleteContainer.style.display = 'flex';
-}
-    } else if (batchDeleteContainer) {
-batchDeleteContainer.style.display = 'none';
-    }
-
-    if (posts.length === 0) {
-container.innerHTML = `
-    <div class="medieval-slab" style="padding: 2.5rem; margin-bottom: 2rem; text-align: center;">
-        <h3 style="font-family:'Cinzel',serif; color:var(--border-gold); margin-bottom:0.5rem;">No Active Dispatches</h3>
-        <p style="font-style:italic; color:var(--text-muted); font-size:0.95rem;">The realm is currently peaceful. Use the editor above to publish a new chronicle.</p>
-    </div>
-`;
-return;
-    }
-
-    container.innerHTML = posts.map((post, index) => {
-let isNewest = (index === 0);
-let displayStyle = isNewest ? 'block' : 'none';
-let cursorStyle = isNewest ? 'default' : 'pointer';
-let clickAction = isNewest ? '' : `onclick="toggleGazettePost(${post.id})"`;
-let hoverHint = isNewest ? '' : `title="Click to expand/collapse dispatch"`;
-
-// Checkbox and individual delete button appear when edit mode is active
-let controlControlsHtml = editModes.gazette ? `
-    <div style="position: absolute; top: 1.5rem; right: 1.5rem; display: flex; gap: 0.5rem; align-items: center;">
-        <input type="checkbox" class="gazette-select" value="${post.id}" style="width: 18px; height: 18px; cursor: pointer;" title="Select for batch deletion">
-        <button class="action-btn danger-btn" onclick="deleteGazetteEntry(${post.id})" style="padding: 0.2rem 0.6rem; font-size: 0.75rem;">🗑️ Delete</button>
-    </div>
-` : '';
-
-return `
-    <div class="medieval-slab" style="padding: 2.5rem; margin-bottom: 2rem; position: relative;">
-        ${controlControlsHtml}
-        <h3 ${clickAction} ${hoverHint} style="font-family:'Cinzel',serif; color:var(--border-gold); margin-bottom:0.5rem; cursor:${cursorStyle}; display: inline-block;">
-            ${isNewest ? '' : '📜 '} ${post.title} ${isNewest ? '' : '<span style="font-size:0.75rem; color:var(--text-muted); font-style:italic; font-family:\'Lora\',serif;">(Click to toggle)</span>'}
-        </h3>
-        <p style="font-style:italic; color:var(--text-muted); font-size:0.95rem; margin-bottom:1.5rem;">Published by ${post.author} ${post.date ? 'on ' + post.date : ''}</p>
-        <div id="gazette-body-${post.id}" style="display: ${displayStyle};">
-            <p style="line-height:1.8; font-size:1.05rem;">${(post.content || "").replace(/\n/g, '<br>')}</p>
-        </div>
-    </div>
-`;
-    }).join('');
 }
 
 function setH2HView(view) {
@@ -639,41 +325,6 @@ function rivalrySeriesText(st) {
     return st.wA > st.wB ? `${st.houseA} leads ${st.wA}–${st.wB}` : `${st.houseB} leads ${st.wB}–${st.wA}`;
 }
 
-function renderRivalries() {
-    const container = document.getElementById('rivalries-content');
-    if (!container) return;
-    const allGames = collectAllGames();
-    const rivalries = BOWL_GAMES.map(([a, b, name]) => ({ name, ...buildRivalryStats(a, b, allGames) }));
-
-    const cards = rivalries
-        .sort((x, y) => (isActiveHouse(y.houseA) && isActiveHouse(y.houseB)) - (isActiveHouse(x.houseA) && isActiveHouse(x.houseB)) || y.games.length - x.games.length)
-        .map(r => {
-            const dormant = !(isActiveHouse(r.houseA) && isActiveHouse(r.houseB));
-            const last = r.games[0];
-            const leader = r.wA > r.wB ? 'A' : r.wB > r.wA ? 'B' : null;
-            const streak = r.streak && r.streak.n >= 2 ? `<span class="riv-chip">🔥 ${r.streak.who === 'A' ? r.houseA : r.houseB} W${r.streak.n}</span>` : '';
-            return `
-            <button class="riv-card ${dormant ? 'dormant' : ''}" onclick="openMatchup('${r.houseA.replace(/'/g, "\\'")}', '${r.houseB.replace(/'/g, "\\'")}')">
-                <div class="riv-card-name">${r.name}${dormant ? ' <span class="riv-chip muted">Dormant</span>' : ''}</div>
-                <div class="riv-card-houses">
-                    <div class="riv-side ${leader === 'A' ? 'lead' : ''}"><img src="${getHouseBanner(r.houseA)}" alt=""><span>${r.houseA}</span><b>${r.wA}</b></div>
-                    <div class="riv-vs">vs</div>
-                    <div class="riv-side ${leader === 'B' ? 'lead' : ''}"><b>${r.wB}</b><span>${r.houseB}</span><img src="${getHouseBanner(r.houseB)}" alt=""></div>
-                </div>
-                <div class="riv-card-foot">
-                    <span>${r.games.length ? `${r.games.length} meeting${r.games.length === 1 ? '' : 's'}${r.ties ? ` · ${r.ties} tie${r.ties === 1 ? '' : 's'}` : ''}` : 'No meetings yet'}</span>
-                    ${streak}
-                </div>
-                ${last ? `<div class="riv-card-last">Last: ${rivalryGameLine(r, last)}</div>` : ''}
-            </button>`;
-        }).join('');
-
-    container.innerHTML = `
-        <div class="page-header"><h2>Rivalries</h2></div>
-        <p class="riv-intro">The realm's sworn feuds. Pick a Bowl to see its full history. Every other matchup has a page too: open it from H2H Records.</p>
-        <div class="riv-grid">${cards}</div>`;
-}
-
 function renderRivalryDetail(r) {
     const n = r.games.length;
     const avgA = n ? (r.ptsA / n).toFixed(2) : '—', avgB = n ? (r.ptsB / n).toFixed(2) : '—';
@@ -698,7 +349,7 @@ function renderRivalryDetail(r) {
     const shareTitle = `${title}: ${n ? rivalrySeriesText(r) : 'yet to meet'}`;
     return `
         <div class="riv-toolbar">
-            ${r.name ? `<button class="action-btn" onclick="switchPage('rivalries')">← All Rivalries</button>` : `<button class="action-btn" onclick="switchPage('h2h')">← H2H Records</button>`}
+            <button class="action-btn" onclick="switchPage('h2h')">← H2H Records</button>
             <button class="action-btn" onclick="shareMatchup(this, '${shareTitle.replace(/'/g, "\\'").replace(/"/g, '&quot;')}')">🔗 Share</button>
         </div>
         <div class="riv-hero">
@@ -815,8 +466,10 @@ matchupsList.forEach(m => {
     let colorT1 = t1TotalW > t2TotalW ? '#c5a059' : 'var(--text-main)';
     let colorT2 = t2TotalW > t1TotalW ? '#c5a059' : 'var(--text-main)';
 
-    let bowlHtml = bowlName.trim() !== "" 
-        ? `<button class="bowl-title bowl-link" onclick="openMatchup('${t1.replace(/'/g, "\\'")}', '${t2.replace(/'/g, "\\'")}')" title="Open rivalry page">⚔️ ${bowlName} ⚔️</button>` : '';
+    // Every card has the same top line, so rivalry and regular cards line up at the same height
+    let bowlHtml = bowlName.trim() !== ""
+        ? `<button class="bowl-title bowl-link" onclick="openMatchup('${t1.replace(/'/g, "\\'")}', '${t2.replace(/'/g, "\\'")}')" title="Open rivalry page">⚔️ ${bowlName} ⚔️</button>`
+        : `<div class="duel-meta">${m.totalGames} meeting${m.totalGames === 1 ? '' : 's'}</div>`;
 
     cardsHtml += `
         <div class="duel-card ${leaderClass}">
@@ -884,21 +537,10 @@ matrixContainer.innerHTML = `
 `;
     }
 }
-async function deleteSeason(year) {
-    if (!confirm(`Are you sure you want to completely delete the ${year} season? This action cannot be undone.`)) return;
-
-    realmData.seasons = realmData.seasons.filter(s => s.year !== year);
-    delete realmData.pastSeasonDetails[year];
-
-    await saveRealmData(realmData);
-    renderData();
-    switchPage('seasons');
-    alert(`Season ${year} has been deleted.`);
-}
-
-async function concludeCurrentSeason() {
-    if (!confirm("Are you sure you want to conclude the current season, archive it into history, and reset for a new season?")) return;
-    
+// Moves the finished current season into history and starts the next one on its renewed Sleeper league.
+// Runs automatically (see keepSeasonCurrent); nothing is saved, so every visit works it out again
+// until the season is added to data/realm.js.
+async function archiveCurrentSeason(nextLeagueId) {
     let cs = realmData.currentSeason;
     let yr = cs.year || "2026";
 
@@ -973,20 +615,21 @@ async function concludeCurrentSeason() {
         championship: { t1: "", t2: "", winner: 0 }
     };
 
-    realmData.sleeperLeagueId = "";
-    realmData.sleeperMappings = {};
-    try { realmData.sleeperLeagueId = (await findRenewedSleeperLeague()) || ""; } catch (e) { /* not renewed yet: found automatically later */ }
-
-    await saveRealmData(realmData);
-    renderData();
-    alert(`Season ${yr} successfully concluded and archived into history! Current season updated to ${nextYr}.`);
-    switchPage('current-season');
+    realmData.sleeperLeagueId = nextLeagueId;
+    // Cached data for the old league must not be reused for the new one
+    liveWeekMatchups = null;
+    recordBookData = null;
 }
 
 const teamsPages = ['teams', 'rankings', 'team-profiles'];
-const historyPages = ['h2h', 'rivalries', 'matchup', 'standings', 'seasons', 'champions', 'accolades', 'draft-room'];
+const historyPages = ['h2h', 'matchup', 'standings', 'seasons', 'champions', 'accolades', 'draft-room'];
 
 function switchPage(route) {
+    // The old Rivalries page now lives in H2H Records, filtered to the Bowl games
+    if (route === 'rivalries') {
+        if (!h2hRivalriesOnly) toggleRivalryFilter();
+        route = 'h2h';
+    }
     // A route can carry a detail after a slash, e.g. "matchup/aaron-vs-andrew"
     const slash = route.indexOf('/');
     const pageId = slash === -1 ? route : route.slice(0, slash);
@@ -1020,8 +663,6 @@ function switchPage(route) {
         renderGazette();
     } else if (pageId === 'h2h') {
         renderH2H();
-    } else if (pageId === 'rivalries') {
-        renderRivalries();
     } else if (pageId === 'matchup') {
         renderMatchupPage(routeParam);
     } else if (pageId === 'draft-room') {
@@ -1573,12 +1214,13 @@ function getLiveSeasonChampion() {
 // Season Chronicles table: past seasons, plus the current season at the top.
 // For the current season, Master of Coin and Mad King's Fool fill in once the
 // regular season (week 14) is over; 1st, 2nd and 3rd once the playoffs finish.
+// A new season gets its row only once its Sleeper draft is complete.
 function renderSeasonChronicles() {
     const body = document.getElementById('seasons-body');
     if (!body) return;
     const rows = (realmData.seasons || []).map(s => ({ year: s.year, details: realmData.pastSeasonDetails ? realmData.pastSeasonDetails[s.year] : null }));
     const live = getLiveSeasonHistory();
-    if (live) rows.unshift({ year: live.year, details: live });
+    if (live && realmData.currentSeason.draftDone) rows.unshift({ year: live.year, details: live });
 
     body.innerHTML = rows.map(({ year, details }) => {
         let champText = "-", runnerUpText = "-", thirdText = "-", spoonText = "-", masterOfCoinText = "-";
@@ -2267,137 +1909,6 @@ function renderAccolades() {
     singleBody.innerHTML = singleHtml;
 }
 
-async function addSeason() {
-    sortDataNewestToOldest();
-    const newestYear = realmData.seasons && realmData.seasons.length > 0 ? (parseInt(realmData.seasons[0].year) + 1).toString() : "2026";
-    if (!realmData.seasons) realmData.seasons = [];
-    realmData.seasons.unshift({ year: newestYear });
-    if (!realmData.pastSeasonDetails) realmData.pastSeasonDetails = {};
-    if (!realmData.pastSeasonDetails[newestYear]) {
-        realmData.pastSeasonDetails[newestYear] = JSON.parse(JSON.stringify(standardSeasonTemplate));
-    }
-    await saveRealmData(realmData);
-    renderData();
-    switchPage(`past-season-${newestYear}`);
-}
-
-async function addTeamRow() {
-    if (!realmData.standings) realmData.standings = [];
-    realmData.standings.push({ team: "", status: "active" });
-    await saveRealmData(realmData);
-    renderTeamsForm();
-}
-
-async function removeTeamRow(index) {
-    realmData.standings.splice(index, 1);
-    await saveRealmData(realmData);
-    renderTeamsForm();
-}
-
-function renderTeamsForm() {
-    const container = document.getElementById('teams-form-rows');
-    if (!container || !realmData.standings) return;
-    const autoNote = realmData.sleeperLeagueId
-        ? `<p class="dr-empty" style="margin:0 0 1rem;">Status is set automatically: houses in this season's Sleeper league are active, the rest are exiled to Essos. A change here is replaced at the next Sleeper sync.</p>` : '';
-    container.innerHTML = autoNote + realmData.standings.map((row, index) => {
-        const currentStatus = row.status || "active";
-        return `
-            <div class="edit-row">
-                <div>
-                    <label>House / Owner</label>
-                    <input type="text" value="${row.team || ''}" data-t-index="${index}" data-t-field="team" placeholder="House Name">
-                </div>
-                <div>
-                    <label>Status</label>
-                    <select data-t-index="${index}" data-t-field="status">
-                        <option value="active" ${currentStatus === 'active' ? 'selected' : ''}>active</option>
-                        <option value="exiled to Essos" ${currentStatus === 'exiled to Essos' ? 'selected' : ''}>exiled to Essos</option>
-                    </select>
-                </div>
-                <div>
-                    <button class="action-btn danger-btn" onclick="removeTeamRow(${index})" style="margin-top:1.2rem;">X</button>
-                </div>
-            </div>
-        `;
-    }).join('');
-}
-
-async function saveTeamsForm() {
-    const rows = document.querySelectorAll('#teams-form-rows .edit-row');
-    rows.forEach((r, index) => {
-        const teamInput = r.querySelector('[data-t-field="team"]');
-        const statusSelect = r.querySelector('[data-t-field="status"]');
-        if (realmData.standings[index]) {
-            realmData.standings[index].team = teamInput.value.trim();
-            realmData.standings[index].status = statusSelect.value;
-        }
-    });
-    await saveRealmData(realmData);
-    editModes.teams = false;
-    renderData();
-}
-
-function renderCurrentSeasonForm() {
-    let cs = realmData.currentSeason;
-    let container = document.getElementById('current-form-content');
-    if (!container || !cs) return;
-
-    container.innerHTML = `
-        <div class="edit-row" style="grid-template-columns: 1fr 1fr; gap: 2rem; background: transparent; border: none; padding: 0; margin-bottom: 0;">
-            <div>
-                <label style="font-family:'Cinzel',serif; color:var(--border-gold); display:block; margin-bottom:0.3rem;">Season Year</label>
-                <input type="text" id="cs-year-input" value="${cs.year || '2026'}" class="current-season-input">
-            </div>
-            <div>
-                <label style="font-family:'Cinzel',serif; color:var(--border-gold); display:block; margin-bottom:0.3rem;">Sleeper League ID</label>
-                <input type="text" id="input-sleeper-league-id" value="${realmData.sleeperLeagueId || ''}" placeholder="e.g. 104529384758693" class="current-season-input">
-            </div>
-        </div>
-    `;
-}
-
-async function addCurrentSeasonTeamRow() {
-    if (!realmData.currentSeason.standings) realmData.currentSeason.standings = [];
-    realmData.currentSeason.standings.push({ team: "", owner: "", w: 0, l: 0, pts: 0, against: 0 });
-    await saveRealmData(realmData);
-    renderCurrentSeasonForm();
-}
-
-async function saveCurrentSeasonForm() {
-    let cs = realmData.currentSeason;
-    cs.year = document.getElementById('cs-year-input').value.trim() || "2026";
-
-    let oldLeagueId = realmData.sleeperLeagueId;
-    let newLeagueId = document.getElementById('input-sleeper-league-id').value.trim();
-    realmData.sleeperLeagueId = newLeagueId;
-
-    // Instantly clear current season standings stats if ID is removed
-    if (!newLeagueId) {
-        if (realmData.currentSeason && realmData.currentSeason.standings) {
-            realmData.currentSeason.standings.forEach(st => {
-                st.owner = "";
-                st.w = 0;
-                st.l = 0;
-                st.pts = 0;
-                st.against = 0;
-            });
-        }
-        realmData.currentSeason.archivedMatchups = [];
-    }
-
-    syncBracketData(cs, getLiveCompletedWeek(cs) || 0);
-    await saveRealmData(realmData);
-    editModes.currentSeason = false;
-    
-    // Re-fetch data if the ID changed
-    if (newLeagueId && newLeagueId !== oldLeagueId) {
-        await updateCurrentSeasonFromSleeper();
-    }
-
-    renderData();
-    loadSleeperMatchups();
-}
-
 // doneWeek = last fully finished week. Games after it show live scores (or nothing) and no winner,
 // and later rounds stay "TBD" instead of guessing. Past seasons pass nothing (everything is final).
 function syncBracketData(details, doneWeek = FINAL_WEEK) {
@@ -2675,11 +2186,8 @@ function renderPastSeasonsDropdownAndPages() {
     const availableTeams = getAvailableTeams();
 
     years.forEach(year => {
+        if (!realmData.pastSeasonDetails[year]) return;
         dropdownHtml += `<button onclick="switchPage('past-season-${year}')">${year} Season</button>`;
-
-        if (!realmData.pastSeasonDetails[year]) {
-            realmData.pastSeasonDetails[year] = year === "2023" ? JSON.parse(JSON.stringify(specific2023Template)) : JSON.parse(JSON.stringify(standardSeasonTemplate));
-        }
 
         const details = realmData.pastSeasonDetails[year];
 // Only sync brackets if the past season isn't locked/concluded yet
@@ -2790,9 +2298,6 @@ if (!details.isLocked) {
             <section id="past-season-${year}" class="page">
                 <div class="page-header">
                     <h2>${year} Season</h2>
-                    <div class="action-btn-group">
-                        <button class="action-btn danger-btn" onclick="requestPassword('delete-season-${year}')">🗑️ Delete Season</button>
-                    </div>
                 </div>
                 <h3 style="font-family:'Cinzel',serif; color:var(--border-gold); margin-bottom:1rem;">Playoff Bracket</h3>
                 <div class="bracket-container">
@@ -3171,6 +2676,7 @@ async function syncCurrentSeasonFromSleeper() {
         }
 
         const nflStatePromise = getSleeperNflState();
+        const draftsPromise = sleeperFetchOnce(`drafts:${leagueId}`, `https://api.sleeper.app/v1/league/${leagueId}/drafts`, null);
         const [[users, rosters], ...weeksData] = await Promise.all([
             getSleeperLeagueBasics(leagueId),
             ...weekPromises
@@ -3283,6 +2789,9 @@ async function syncCurrentSeasonFromSleeper() {
         realmData.currentSeason.standings = updatedStandings;
 
         realmData.currentSeason.completedThroughWeek = completedWeek;
+        // Season Chronicles lists the new season only once its draft is done
+        const drafts = await draftsPromise;
+        if (Array.isArray(drafts)) realmData.currentSeason.draftDone = drafts.some(d => d.status === 'complete');
         lastSleeperSync = Date.now();
         refreshLiveHistoryViews();
     } catch (err) {
@@ -3349,14 +2858,6 @@ function renderData() {
 
     renderAccolades();
 
-    const teamsEditContainer = document.getElementById('teams-edit-container');
-    if (editModes.teams) {
-        teamsEditContainer.classList.add('active');
-        renderTeamsForm();
-    } else {
-        teamsEditContainer.classList.remove('active');
-    }
-
     renderHousesDirectory();
 
     renderStandingsTables();
@@ -3369,57 +2870,26 @@ function renderData() {
         renderChampionsGrid();
     }
 
-    const currentEditContainer = document.getElementById('current-edit-container');
-    if (editModes.currentSeason) {
-        currentEditContainer.classList.add('active');
-        renderCurrentSeasonForm();
-    } else {
-        currentEditContainer.classList.remove('active');
-    }
-
     renderCurrentSeasonDisplay();
     renderPastSeasonsDropdownAndPages();
     renderGazette();
 	    renderH2H();
-
-    const teamsBtn = document.getElementById('btn-teams');
-    if (teamsBtn) teamsBtn.textContent = editModes.teams ? "⚙️ Close Editor" : "⚙️";
-
-    const matchupsBtn = document.getElementById('btn-matchups');
-    if (matchupsBtn) matchupsBtn.textContent = editModes.matchups ? "⚙️ Close Editor" : "⚙️";
 
     const initialPage = window.location.hash ? window.location.hash.replace('#/', '') : activePageId;
     switchPage(initialPage);
 };
 
 window.onload = async () => {
-    // 1. Try loading from browser local storage first for instant load
-    let localData = localStorage.getItem('gameOfThrowsData');
-    if (localData) {
-try { realmData = JSON.parse(localData); } catch (e) {}
-    }
+    // League history lives in data/realm.js; nothing is edited or saved from the browser.
+    realmData = JSON.parse(JSON.stringify(REALM_DATA));
 
-    // 2. Fetch latest from Cloudflare KV worker in the background
-    try {
-let response = await fetch(WORKER_URL);
-if (response.ok) {
-    let cloudData = await response.json();
-    if (cloudData && Object.keys(cloudData).length > 0) {
-        realmData = cloudData;
-        localStorage.setItem('gameOfThrowsData', JSON.stringify(realmData));
-    }
-}
-    } catch (err) {
-console.warn("Could not reach cloud worker, using local cache.");
-    }
-
-    // 3. Render everything safely now that data is present
     let hashPage = window.location.hash ? window.location.hash.replace('#/', '').replace('#', '') : 'landing';
     renderData();
     switchPage(hashPage);
 
-    // 4. No Sleeper league set for this season yet? Look for the one Sleeper renewed from last season's.
-    autoLinkSleeperLeague();
+    // Find this season's Sleeper league, and roll over to the next season once Sleeper has renewed it.
+    // (The yearly save job in .github/workflows waits on this promise.)
+    window.seasonReady = keepSeasonCurrent();
 };
 
 window.onpopstate = () => {
@@ -3616,36 +3086,6 @@ grid.innerHTML = html || `<p style="color: var(--text-muted);">No playoff matchu
     } catch (err) {
 grid.innerHTML = `<p style="color: #ff4d4f;">Error pulling data from Sleeper: ${err.message}</p>`;
     }
-}
-
-async function deleteGazetteEntry(postId) {
-    if (!realmData.gazettePosts || realmData.gazettePosts.length === 0) {
-alert("No dispatches to delete.");
-return;
-    }
-
-    // If an individual postId is passed, delete just that one post
-    if (postId) {
-if (!confirm("Are you sure you want to delete this dispatch?")) return;
-realmData.gazettePosts = realmData.gazettePosts.filter(p => p.id !== postId);
-    } 
-    // Otherwise, handle batch deletion using checked checkboxes
-    else {
-const checkboxes = document.querySelectorAll('.gazette-select:checked');
-if (checkboxes.length === 0) {
-    alert("No dispatches selected for deletion.");
-    return;
-}
-
-if (!confirm(`Are you sure you want to delete the ${checkboxes.length} selected dispatch(es)?`)) return;
-
-let idsToDelete = Array.from(checkboxes).map(cb => Number(cb.value));
-realmData.gazettePosts = realmData.gazettePosts.filter(p => !idsToDelete.includes(p.id));
-    }
-
-    await saveRealmData(realmData);
-    renderGazette();
-    alert("Gazette dispatch(es) successfully deleted.");
 }
 
 async function fetchSeasonTeamNames(leagueId) {
@@ -3968,37 +3408,59 @@ function renderHousesDirectory() {
 //  SLEEPER AUTOMATION: this season's league ID and house statuses
 // =====================================================================
 
-// The league Sleeper renewed from last season's (its previous_league_id points back), or null.
-async function findRenewedSleeperLeague() {
-    const cs = realmData.currentSeason;
-    if (!cs || !cs.year) return null;
-    const past = Object.entries(realmData.pastSeasonDetails || {})
-        .filter(([, d]) => d && d.sleeperLeagueId)
-        .sort((a, b) => parseInt(b[0]) - parseInt(a[0]))[0];
-    if (!past) return null;
-    const prevId = past[1].sleeperLeagueId;
+// The league Sleeper renewed from prevId for the given season (its previous_league_id points back), or null.
+async function findRenewedSleeperLeague(prevId, year) {
     const users = await sleeperFetchOnce(`users:${prevId}`, `https://api.sleeper.app/v1/league/${prevId}/users`, []);
     // Any member's leagues for the new season will include the renewed league; try a few in case one left.
     for (const u of (users || []).slice(0, 4)) {
-        const leagues = await sleeperFetchOnce(`userLeagues:${u.user_id}:${cs.year}`, `https://api.sleeper.app/v1/user/${u.user_id}/leagues/nfl/${cs.year}`, []);
+        const leagues = await sleeperFetchOnce(`userLeagues:${u.user_id}:${year}`, `https://api.sleeper.app/v1/user/${u.user_id}/leagues/nfl/${year}`, []);
         const hit = (leagues || []).find(l => String(l.previous_league_id) === String(prevId));
         if (hit) return hit.league_id;
     }
     return null;
 }
 
-// On load: if this season has no league ID yet, find it and use it (saved with the next admin save).
-async function autoLinkSleeperLeague() {
-    if (realmData.sleeperLeagueId) return;
+// The current season's champion is decided and every week is final.
+function isCurrentSeasonFinished() {
+    const cs = realmData.currentSeason;
+    if (!cs || getLiveCompletedWeek(cs) !== FINAL_WEEK) return false;
+    const g = cs.championship;
+    return !!(g && g.t1 && g.t2 && (g.winner === 1 || g.winner === 2));
+}
+
+// On load, with no saving and no admin:
+// 1. no league ID for this season yet: find the one Sleeper renewed from last season's;
+// 2. this season is over and Sleeper has renewed the league: archive it and start the new season.
+async function keepSeasonCurrent() {
+    let changed = false;
     try {
-        const id = await findRenewedSleeperLeague();
-        if (!id) return;
-        realmData.sleeperLeagueId = id;
-        await updateCurrentSeasonFromSleeper();
-        refreshLiveHistoryViews();
-        if (activePageId === 'current-season') loadSleeperMatchups();
+        if (!realmData.sleeperLeagueId && realmData.currentSeason) {
+            const past = Object.entries(realmData.pastSeasonDetails || {})
+                .filter(([, d]) => d && d.sleeperLeagueId)
+                .sort((a, b) => parseInt(b[0]) - parseInt(a[0]))[0];
+            const id = past && await findRenewedSleeperLeague(past[1].sleeperLeagueId, realmData.currentSeason.year);
+            if (!id) return;
+            realmData.sleeperLeagueId = id;
+            changed = true;
+        }
+        for (let i = 0; i < 10; i++) { // catch up at most 10 seasons per visit
+            await updateCurrentSeasonFromSleeper();
+            if (!isCurrentSeasonFinished()) break;
+            const nextYear = String(parseInt(realmData.currentSeason.year) + 1);
+            const nextId = await findRenewedSleeperLeague(realmData.sleeperLeagueId, nextYear);
+            if (!nextId) break; // not renewed yet: the finished season stays on the Current Season page
+            await archiveCurrentSeason(nextId);
+            changed = true;
+        }
     } catch (err) {
-        console.warn('Could not look up this season\'s Sleeper league:', err);
+        console.warn('Could not bring the season up to date from Sleeper:', err);
+    } finally {
+        if (changed) {
+            await updateCurrentSeasonFromSleeper().catch(() => {});
+            renderData();
+            refreshLiveHistoryViews();
+            if (activePageId === 'current-season') loadSleeperMatchups();
+        }
     }
 }
 

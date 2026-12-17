@@ -40,7 +40,6 @@
             <button class="dropdown-toggle" id="history-tab">History ▾</button>
             <div class="dropdown-content">
                 <button onclick="switchPage('h2h')">H2H Records</button>
-                <button onclick="switchPage('rivalries')">Rivalries</button>
                 <button onclick="switchPage('standings')">All Time Standings</button>
                 <button onclick="switchPage('seasons')">Season Chronicles</button>
                 <button onclick="switchPage('champions')">Hall of Champions</button>
@@ -59,7 +58,7 @@
         <!-- LANDING PAGE -->
         <section id="landing" class="page active">
             <div class="hero">
-                <span class="eyebrow">Est. 2020 &middot; 12 Houses &middot; PPR Re-Draft</span>
+                <span class="eyebrow">Est. 2019 &middot; 12 Houses &middot; PPR Re-Draft</span>
                 <h2 class="hero-title">A Winner is Coming</h2>
                 <p class="hero-sub">The laws, decrees and tributes that govern the realm.</p>
             </div>
@@ -161,34 +160,13 @@
             </div>
         </section>
 
-        <!-- MAESTER'S GAZETTE PAGE (EDITABLE) -->
+        <!-- MAESTER'S GAZETTE PAGE: automatic weekly recaps -->
         <section id="maesters-gazette" class="page">
             <div class="page-header">
                 <h2>The Maester's Gazette</h2>
-                <div class="action-btn-group">
-                    <button class="action-btn" onclick="requestPassword('gazette-edit')" id="btn-gazette-edit">⚙️</button>
-                </div>
-            </div>
-            
-            <div id="gazette-edit-container" class="edit-form-container">
-                <h3 style="font-family:'Cinzel',serif; color:var(--border-gold); margin-bottom:1rem;">Publish Gazette Entry</h3>
-                <div style="margin-bottom:1rem;">
-                    <label style="font-family:'Cinzel',serif; color:var(--border-gold); display:block; margin-bottom:0.3rem;">Dispatch Title</label>
-                    <input type="text" id="gazette-title-input" placeholder="Title of Dispatch">
-                </div>
-                <div style="margin-bottom:1rem;">
-                    <label style="font-family:'Cinzel',serif; color:var(--border-gold); display:block; margin-bottom:0.3rem;">Chronicler / Author</label>
-                    <input type="text" id="gazette-author-input" placeholder="Grand Maester">
-                </div>
-                <div style="margin-bottom:1rem;">
-                    <label style="font-family:'Cinzel',serif; color:var(--border-gold); display:block; margin-bottom:0.3rem;">Gazette Content</label>
-                    <textarea id="gazette-content-input" rows="6" placeholder="Write chronicle here..."></textarea>
-                </div>
-                <button class="action-btn primary" onclick="saveGazette()">💾 Publish Dispatch</button>
             </div>
 
             <div id="gazette-recaps"></div>
-            <div id="gazette-display-container"></div>
         </section>
 
 <!-- H2H PAGE -->
@@ -219,11 +197,6 @@
         <!-- DRAFT ROOM PAGE (filled from Sleeper drafts) -->
         <section id="draft-room" class="page">
             <div id="draft-room-content"></div>
-        </section>
-
-        <!-- RIVALRIES PAGE -->
-        <section id="rivalries" class="page">
-            <div id="rivalries-content"></div>
         </section>
 
         <!-- MATCHUP PAGE (any two houses; #/matchup/aaron-vs-andrew) -->
@@ -280,18 +253,6 @@
         <section id="current-season" class="page">
             <div class="page-header">
                 <h2>Current Season</h2>
-                <div class="action-btn-group">
-                    <button class="action-btn" onclick="requestPassword('current-edit')">⚙️</button>
-                    <button class="action-btn primary" onclick="requestPassword('promote-season')">📜 Conclude</button>
-                </div>
-            </div>
-
-            <div id="current-edit-container" class="edit-form-container">
-                <h3 style="font-family:'Cinzel',serif; color:var(--border-gold); margin-bottom:1rem;">Configure Current Season</h3>
-                <div id="current-form-content"></div>
-                <div style="margin-top:1rem;">
-                    <button class="action-btn primary" onclick="saveCurrentSeasonForm()">💾 Save Settings</button>
-                </div>
             </div>
 
             <!-- Standings & Playoff Bracket generated here -->
@@ -346,17 +307,8 @@
         <section id="teams" class="page">
             <div class="page-header">
                 <h2>Houses</h2>
-                <button class="action-btn" id="btn-teams" onclick="requestPassword('teams')">⚙️</button>
             </div>
 
-            <div id="teams-edit-container" class="edit-form-container">
-                <h3 style="font-family:'Cinzel',serif; color:var(--border-gold); margin-bottom:1rem;">Edit Houses / Teams</h3>
-                <div id="teams-form-rows"></div>
-                <div style="display:flex; gap:1rem; margin-top:1rem;">
-                    <button class="action-btn" onclick="addTeamRow()">➕ Add House</button>
-                    <button class="action-btn primary" onclick="saveTeamsForm()">💾 Save Changes</button>
-                </div>
-            </div>
 
             <div class="table-container table-compact">
                 <table id="teams-table">
@@ -477,9 +429,6 @@
         <section id="seasons" class="page">
             <div class="page-header">
                 <h2>Season Chronicles</h2>
-                <div class="action-btn-group">
-                    <button class="action-btn" onclick="addSeason()" style="display:none;" id="btn-add-season">➕ Add Season</button>
-                </div>
             </div>
             <div class="table-container">
                 <table id="seasons-table">
@@ -518,6 +467,7 @@
     <script src="data/2023.js"></script>
     <script src="data/2024.js"></script>
     <script src="data/2025.js"></script>
+    <script src="data/realm.js"></script>
     <script src="js/app.js"></script>
 </body>
 </html>

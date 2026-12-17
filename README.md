@@ -9,11 +9,20 @@ Website for the Game of Throws fantasy football league, served by GitHub Pages a
 | `index.html` | Page layout: header, menu, and each page's sections. Also the league rules on the home page. |
 | `css/styles.css` | All styling (colors, fonts, cards, tables). |
 | `js/league-config.js` | **The league's owners and rivalries.** Edit this when the league changes (see below). |
-| `js/app.js` | Everything the site does: loading data, standings, H2H, brackets, Sleeper sync, editing. |
-| `data/2019.js` … `data/2025.js` | Built-in matchups for older seasons. Newer seasons are archived automatically when you click Conclude. |
+| `js/app.js` | Everything the site does: loading data, standings, H2H, brackets, Sleeper sync. |
+| `data/2019.js` … `data/2025.js` | Built-in matchups for older seasons. |
+| `data/realm.js` | Houses, finished seasons (final standings and playoff brackets) and the current season's Sleeper league. Updated by the yearly GitHub Action. |
+| `scripts/save-finished-seasons.js`, `.github/workflows/` | The yearly job that saves finished seasons into `data/realm.js`. |
 | `*_banner.png` / `*.PNG` | House banners and trophy images. |
 
-League data (seasons, standings, announcements) is stored in the Cloudflare worker, not in this repo. Live scores come from Sleeper.
+Nothing on the site is edited from the browser, and there is no admin password. Live scores, standings and brackets come straight from Sleeper, and everything else is automatic:
+
+- **This season's league:** found from last season's Sleeper league.
+- **House status:** houses in this season's Sleeper league are active; the rest are exiled to Essos.
+- **New season:** once the championship is final and Sleeper has renewed the league, the finished season moves into history and the new league becomes the current season.
+- **The Maester's Gazette:** a recap is written for every finished week.
+
+- **Saving finished seasons:** every February 15, the "Save finished seasons" GitHub Action adds the season that just ended to `data/realm.js` and commits it. Until then, the site works the finished season out from Sleeper on each visit. To run it early, open the repository's Actions tab, pick "Save finished seasons" and click "Run workflow".
 
 ## Common changes
 
@@ -24,14 +33,6 @@ League data (seasons, standings, announcements) is stored in the Cloudflare work
 **A new named rivalry:** add a line to `BOWL_GAMES` in `js/league-config.js`.
 
 **League rules change:** edit the Commandments or Decrees sections near the top of `index.html`.
-
-## Admin password and the worker
-
-`worker/worker.js` is a copy of the Cloudflare worker that stores the league data. The live code is pasted into the Cloudflare dashboard (Workers & Pages → game-of-throws → Edit code).
-
-- Anyone can read the data; saving needs the admin password.
-- The password lives only in Cloudflare, as the secret `ADMIN_PASSWORD` (Workers & Pages → game-of-throws → Settings → Variables and Secrets). It is never in this repo. To change it, edit that secret.
-- Every save backs up the previous data as `realm_backup_<time>` in the KV namespace, kept for 60 days. To restore one, copy its value into `realm_data_main` (Storage & Databases → KV).
 
 ## Previewing locally
 
