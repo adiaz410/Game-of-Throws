@@ -6,16 +6,23 @@
     <title>Game of Throws - Fantasy Football Realm</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700;900&family=Inter:wght@400;500;600;700&family=Lora:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700;900&family=Barlow+Condensed:wght@500;600;700;800&family=Inter:wght@400;500;600;700;800&family=Lora:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
     <meta name="theme-color" content="#0a0b0e">
     <link rel="stylesheet" href="css/styles.css">
+    <link rel="stylesheet" href="css/sports.css">
 </head>
 <body>
+
+    <!-- This week's scores (filled in from Sleeper) -->
+    <div id="scoreboard" class="sb" hidden></div>
 
     <header>
         <div class="header-content" onclick="switchPage('landing')">
             <img src="GOT_pic.png" class="header-logo" alt="Game of Throws Emblem">
-            <h1>Game of Throws</h1>
+            <div class="header-text">
+                <h1>Game of Throws</h1>
+                <div class="lg-meta" id="league-meta"></div>
+            </div>
         </div>
     </header>
 
@@ -64,6 +71,8 @@
     <main>
         <!-- LANDING PAGE -->
         <section id="landing" class="page active">
+            <!-- Game of the Week, standings and leaders (filled in from Sleeper) -->
+            <div id="home-dash" class="dash" hidden></div>
             <div class="hero">
                 <span class="eyebrow">Est. 2019 &middot; 12 Houses &middot; PPR Re-Draft</span>
                 <h2 class="hero-title">A Winner is Coming</h2>
