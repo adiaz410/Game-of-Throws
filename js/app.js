@@ -1307,6 +1307,7 @@ function refreshLiveHistoryViews() {
     renderStandingsTables();
     renderH2H();
     renderLiveSeasonNotes();
+    renderLiveHeader();
 }
 
 function calculateRegularSeasonStandings() {
@@ -2946,6 +2947,7 @@ function renderData() {
     renderPastSeasonsDropdownAndPages();
     renderGazette();
 	    renderH2H();
+    renderLiveHeader();
 
     const initialPage = window.location.hash ? window.location.hash.replace('#/', '') : activePageId;
     switchPage(initialPage);
@@ -3928,4 +3930,177 @@ function renderRecordBookTable(teamWeeks, view) {
         <tbody>${RECORD_BOOK_ROWS.map(row => `<tr class="${row.sub ? 'rb-sub' : ''}"><td><strong>${row.label}</strong></td>${cell(row, 'hi')}${cell(row, 'lo')}</tr>`).join('')}</tbody>
     </table></div>
     <p class="dr-note">Starters only, regular season. Touchdowns are passing, rushing and receiving touchdowns; by position, they count for the starter's position (a flex player by his own). Yards count every starter, so a quarterback's rushing yards count as rushing. ${season ? 'Season averages are per game; luck averages only the games lost or won.' : 'Ties of more than four are shown as a count.'}</p>`;
+}
+
+// ---------------------------------------------------------------------------
+// Scoreboard strip, league header line and the home-page dashboard
+// ---------------------------------------------------------------------------
+
+// Round house logo: the banner (with a thin white edge) on a circle in the house's colours.
+function houseAvatar(name, size) {
+    const house = HOUSES.find(h => h.name.toLowerCase() === String(name || '').trim().toLowerCase()) || {};
+    const c = house.colors || { bg: '#222', stripe: '#c9a45c' };
+    const dims = size ? `;width:${size}px;height:${size}px` : '';
+    return `<span class="av" style="background:${c.bg};border-color:${c.stripe}${dims}">${house.banner ? `<img src="${house.banner}" alt="${house.name} Banner">` : ''}</span>`;
+}
+
+// The latest finished season's champion, for the header line.
+function getDefendingChampion() {
+    const years = Object.keys(realmData.pastSeasonDetails || {}).sort((a, b) => parseInt(b) - parseInt(a));
+    for (const y of years) {
+        const g = realmData.pastSeasonDetails[y].championship;
+        if (g && (g.winner === 1 || g.winner === 2)) return g.winner === 2 ? g.t2 : g.t1;
+    }
+    return '';
+}
+
+function renderLeagueMeta() {
+    const el = document.getElementById('league-meta');
+    if (!el) return;
+    const cs = realmData.currentSeason;
+    const teams = cs && cs.standings && cs.standings.length ? cs.standings.length : 12;
+    const champ = getDefendingChampion();
+    el.innerHTML = `${teams}-Team PPR Re-Draft &middot; Est. 2019${champ ? ` &middot; Defending champ <b>${champ}</b>` : ''}`;
+}
+
+// The week to show: the week being played now, or the last week once the season is over.
+function getScoreboardWeek(weeks, cs) {
+    const done = getLiveCompletedWeek(cs);
+    if (typeof done === 'number') return Math.max(1, Math.min(FINAL_WEEK, done + 1));
+    let wk = weeks.length; // no NFL state: fall back to the last week that has scores
+    while (wk > 1 && !(weeks[wk - 1] || []).some(m => m.matchup_id && m.points > 0)) wk--;
+    return wk;
+}
+
+// The week's games as [{n, p}, {n, p}] pairs (playoff weeks: bracket games only, once known).
+function getScoreboardGames(weeks, rosterHouse, wk) {
+    const pairs = {};
+    (weeks[wk - 1] || []).filter(m => m && m.matchup_id).forEach(m => {
+        (pairs[m.matchup_id] = pairs[m.matchup_id] || []).push({ n: rosterHouse[m.roster_id] || '', p: Number(m.points) || 0 });
+    });
+    let games = Object.values(pairs).filter(g => g.length === 2);
+    const bracket = wk > REG_SEASON_WEEKS ? getPlayoffGamesForWeek(wk) : null;
+    if (bracket) games = games.filter(g => bracket.includes(g.map(t => t.n.trim().toLowerCase()).sort().join('|')));
+    return games;
+}
+
+// Game of the Week: the game whose two houses have the best (lowest) average seed going into the week.
+// Tiebreak: the higher average of the two houses' scores the week before.
+// Week 1 has no standings yet, so last season's final standings set the seeds.
+function pickGameOfTheWeek(games, weeks, rosterHouse, wk, cs) {
+    let order = getLiveRegularSeasonRows(cs).slice();
+    sortStandingsArray(order);
+    if (!order.some(r => (r.w || 0) + (r.l || 0) + (r.t || 0) > 0)) {
+        const last = Object.keys(realmData.pastSeasonDetails || {}).sort((a, b) => parseInt(b) - parseInt(a))[0];
+        order = last ? (realmData.pastSeasonDetails[last].standings || []).slice() : [];
+    }
+    const seedOf = {};
+    order.forEach((r, i) => { seedOf[String(r.team).trim().toLowerCase()] = i + 1; });
+    const seed = n => seedOf[String(n).trim().toLowerCase()] || 99;
+    const prev = {};
+    (weeks[wk - 2] || []).forEach(m => { if (m) prev[rosterHouse[m.roster_id]] = Number(m.points) || 0; });
+    const avgSeed = g => (seed(g[0].n) + seed(g[1].n)) / 2;
+    const avgPrev = g => ((prev[g[0].n] || 0) + (prev[g[1].n] || 0)) / 2;
+    const game = games.slice().sort((x, y) => avgSeed(x) - avgSeed(y) || avgPrev(y) - avgPrev(x))[0];
+    return { game, seed };
+}
+
+function renderLiveHeader() {
+    renderLeagueMeta();
+    const sb = document.getElementById('scoreboard');
+    const dash = document.getElementById('home-dash');
+    const cs = realmData.currentSeason;
+    const lw = liveWeekMatchups;
+    const weeks = lw && Array.isArray(lw.weeks) ? lw.weeks : [];
+    const rh = lw ? lw.rosterHouse || {} : {};
+    const wk = cs ? getScoreboardWeek(weeks, cs) : 0;
+    const games = wk ? getScoreboardGames(weeks, rh, wk) : [];
+    if (!games.length) {
+        if (sb) sb.hidden = true;
+        if (dash) dash.hidden = true;
+        return;
+    }
+
+    const done = getLiveCompletedWeek(cs);
+    const final = typeof done === 'number' && wk <= done;
+    const started = games.some(g => g[0].p > 0 || g[1].p > 0);
+    const status = final ? 'FINAL' : started ? 'LIVE' : 'UPCOMING';
+    const rows = cs.standings || [];
+    const rec = n => { const s = rows.find(x => x.team === n); return s ? `${s.w || 0}-${s.l || 0}${s.t ? '-' + s.t : ''}` : ''; };
+    const score = (t, o) => started || final ? t.p.toFixed(2) : rec(t.n);
+    const won = (t, o) => (started || final) && t.p > o.p ? ' w' : '';
+    const weekLabel = wk > REG_SEASON_WEEKS ? 'PLAYOFFS' : 'SCOREBOARD';
+
+    if (sb) {
+        sb.innerHTML = `<div class="sb-label"><small>${weekLabel}</small><b>WEEK ${wk}</b></div><div class="sb-games">` + games.map(([a, b]) => `
+            <button class="sb-game" onclick="switchPage('current-season')">
+                <span class="st ${status === 'LIVE' ? 'live' : ''}">${status === 'LIVE' ? '&#9679; LIVE' : status}</span>
+                ${houseAvatar(a.n, 16)}<span class="nm${won(a, b)}">${a.n}</span><span class="pt${won(a, b)}">${score(a, b)}</span>
+                ${houseAvatar(b.n, 16)}<span class="nm${won(b, a)}">${b.n}</span><span class="pt${won(b, a)}">${score(b, a)}</span>
+            </button>`).join('') + '</div>';
+        sb.hidden = false;
+    }
+
+    if (dash) {
+        const { game, seed } = pickGameOfTheWeek(games, weeks, rh, wk, cs);
+        const [A, B] = game;
+        const total = A.p + B.p;
+        const share = total > 0 ? Math.round(100 * A.p / total) : 50;
+        const st = rows.slice();
+        sortStandingsArray(st);
+        const mostPts = rows.slice().sort((x, y) => (y.pts || 0) - (x.pts || 0))[0];
+        let hi = null;
+        weeks.forEach((w, i) => (w || []).forEach(m => { if (m && m.matchup_id && (!hi || m.points > hi.p)) hi = { n: rh[m.roster_id], p: Number(m.points) || 0, wk: i + 1 }; }));
+        const playoffSpots = 6, byes = 2;
+        const team = t => `<div class="mu-team">${houseAvatar(t.n)}<span class="nm">${t.n}</span><span class="rec">${seed(t.n) < 99 ? `#${seed(t.n)} seed &middot; ` : ''}${rec(t.n)}</span></div>`;
+        const leader = (n, label, value) => n ? `<div class="leader">${houseAvatar(n)}<div><div class="lb">${label}</div><div class="nm">${n}</div></div><span class="v">${value}</span></div>` : '';
+
+        dash.innerHTML = `
+            <div>
+                <div class="card gotw">
+                    <div class="card-h"><h3>Game of the Week</h3><span class="gotw-badge">WEEK ${wk} &middot; ${status}</span></div>
+                    <div class="mu">
+                        ${team(A)}
+                        <div class="mu-score"><span class="${won(A, B).trim()}">${started || final ? A.p.toFixed(2) : '&ndash;'}</span><span class="vs">VS</span><span class="${won(B, A).trim()}">${started || final ? B.p.toFixed(2) : '&ndash;'}</span></div>
+                        ${team(B)}
+                    </div>
+                    ${total > 0 ? `<div class="wp"><span style="width:${share}%"></span><span style="width:${100 - share}%"></span></div>
+                    <div class="wp-l"><span>${A.n} ${share}%</span><span>Share of points</span><span>${100 - share}% ${B.n}</span></div>` : ''}
+                    <div class="mus">${games.filter(g => g !== game).map(([a, b]) => `
+                        <button class="mini" onclick="switchPage('current-season')">${houseAvatar(a.n, 26)}<span class="nm${won(a, b)}">${a.n}</span><span class="pt${won(a, b)}">${score(a, b)}</span>${houseAvatar(b.n, 26)}<span class="nm${won(b, a)}">${b.n}</span><span class="pt${won(b, a)}">${score(b, a)}</span></button>`).join('')}
+                    </div>
+                </div>
+            </div>
+            <div>
+                <div class="card">
+                    <div class="card-h"><h3>Standings</h3><a href="#/current-season" onclick="switchPage('current-season'); return false;">Full table &rarr;</a></div>
+                    ${st.map((s, i) => `<div class="stand-row${i === playoffSpots - 1 ? ' cut' : ''}${i >= playoffSpots ? ' out' : ''}"><span class="rk">${i + 1}</span>${houseAvatar(s.team, 26)}<span class="nm">${s.team}${i < byes ? '<span class="bye">BYE</span>' : ''}</span><span class="rec">${s.w || 0}-${s.l || 0}${s.t ? '-' + s.t : ''}</span><span class="pf">${Math.round(s.pts || 0).toLocaleString()} PF</span></div>`).join('')}
+                </div>
+                <div class="leaders">
+                    ${st[0] ? leader(st[0].team, 'Best record', `${st[0].w || 0}-${st[0].l || 0}`) : ''}
+                    ${mostPts ? leader(mostPts.team, 'Most points', Math.round(mostPts.pts || 0).toLocaleString()) : ''}
+                    ${hi && hi.p > 0 ? leader(hi.n, `High score &middot; Wk ${hi.wk}`, hi.p.toFixed(2)) : ''}
+                </div>
+            </div>`;
+        dash.hidden = false;
+    }
+    scheduleScoreboardRefresh(status === 'LIVE' || status === 'UPCOMING');
+}
+
+// While a week is being played, refresh just that week's scores every two minutes.
+let scoreboardTimer = null;
+function scheduleScoreboardRefresh(active) {
+    clearTimeout(scoreboardTimer);
+    if (!active) return;
+    scoreboardTimer = setTimeout(async () => {
+        const lw = liveWeekMatchups, cs = realmData.currentSeason;
+        if (!lw || !cs) return;
+        if (document.hidden) return scheduleScoreboardRefresh(true);
+        const wk = getScoreboardWeek(lw.weeks, cs);
+        try {
+            const res = await fetch(`https://api.sleeper.app/v1/league/${lw.leagueId}/matchups/${wk}`);
+            if (res.ok) lw.weeks[wk - 1] = await res.json();
+        } catch (e) { /* keep the last scores */ }
+        renderLiveHeader();
+    }, 2 * 60 * 1000);
 }

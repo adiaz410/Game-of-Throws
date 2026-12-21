@@ -134,5 +134,8 @@ function formatNameWithBanner(nameStr) {
     const lower = nameStr.trim().toLowerCase();
     const house = HOUSES.find(h => h.banner && h.name.toLowerCase() === lower);
     if (!house || nameStr.includes(house.banner)) return nameStr;
-    return `<span class="name-with-banner">${nameStr} <img src="${house.banner}" class="name-banner-icon" alt="${house.name} Banner"></span>`;
+    // The wrapper is invisible on most pages; on Home, Current Season and Past Seasons
+    // it becomes a round logo in the house's colours (see css/sports.css).
+    const c = house.colors || { bg: '#222', stripe: '#c9a45c' };
+    return `<span class="name-with-banner">${nameStr} <span class="house-av" style="--av-bg:${c.bg};--av-ring:${c.stripe}"><img src="${house.banner}" class="name-banner-icon" alt="${house.name} Banner"></span></span>`;
 }
