@@ -3978,10 +3978,18 @@ function getScoreboardGames(weeks, rosterHouse, wk) {
     (weeks[wk - 1] || []).filter(m => m && m.matchup_id).forEach(m => {
         (pairs[m.matchup_id] = pairs[m.matchup_id] || []).push({ n: rosterHouse[m.roster_id] || '', p: Number(m.points) || 0 });
     });
-    let games = Object.values(pairs).filter(g => g.length === 2);
     const bracket = wk > REG_SEASON_WEEKS ? getPlayoffGamesForWeek(wk) : null;
-    if (bracket) games = games.filter(g => bracket.includes(g.map(t => t.n.trim().toLowerCase()).sort().join('|')));
-    return games;
+    if (bracket) {
+        // Playoff weeks: pair houses from the bracket. Sleeper often leaves matchup_id empty
+        // for playoff weeks until the games start, so don't rely on it here.
+        const pts = {};
+        (weeks[wk - 1] || []).forEach(m => { if (m) pts[String(rosterHouse[m.roster_id] || '').trim().toLowerCase()] = Number(m.points) || 0; });
+        const nameOf = {};
+        Object.values(rosterHouse).forEach(n => { nameOf[String(n).trim().toLowerCase()] = n; });
+        const rank = k => { const i = (realmData.currentSeason.standings || []).findIndex(r => String(r.team).trim().toLowerCase() === k); return i < 0 ? 99 : i; };
+        return bracket.map(key => key.split('|').sort((a, b) => rank(a) - rank(b)).map(k => ({ n: nameOf[k] || k, p: pts[k] || 0 })));
+    }
+    return Object.values(pairs).filter(g => g.length === 2);
 }
 
 // Game of the Week: the game whose two houses have the best (lowest) average seed going into the week.
