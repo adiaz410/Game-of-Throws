@@ -103,3 +103,20 @@ button.mini:hover{border-color:rgba(240,196,92,.35)}
 /* ...and a round logo on Home, Current Season (incl. Record Book) and Past Seasons */
 :is(#landing,#current-season,#record-book-page,[id^="past-season-"]) .house-av{display:inline-flex;align-items:center;justify-content:center;order:-1;width:24px;height:24px;flex:none;border-radius:50%;border:2px solid var(--av-ring);background:var(--av-bg);overflow:hidden;vertical-align:middle}
 :is(#landing,#current-season,#record-book-page,[id^="past-season-"]) .house-av .name-banner-icon{width:auto;height:86%;filter:drop-shadow(.6px 0 0 #fff) drop-shadow(-.6px 0 0 #fff) drop-shadow(0 .6px 0 #fff) drop-shadow(0 -.6px 0 #fff)}
+
+/* Header is a title only (no link) */
+.header-content{cursor:default!important}
+.header-content:hover h1{filter:none!important}
+
+/* Overview: season leaders and tidbits */
+.ov-leaders{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:.75rem;margin-bottom:2.5rem}
+.leader .sub{font-size:.72rem;color:#8b8f9c;font-weight:500;margin-top:.1rem}
+.leader .nm{line-height:1.25}
+.tidbits{list-style:none;margin:0 0 2.5rem;padding:.4rem 1.3rem}
+.tidbits li{display:flex;align-items:center;gap:.8rem;padding:.75rem 0;border-bottom:1px solid rgba(255,255,255,.05);font-size:.92rem;color:#c9cbd3;line-height:1.4}
+.tidbits li:last-child{border-bottom:none}
+.tidbits b{color:#fff;font-weight:700}
+
+/* Houses Directory and Prestige Rankings: houses open their profile */
+#teams-body .house-link,#rankings-body .house-link,#teams-body .name-with-banner,#rankings-body .name-with-banner{cursor:pointer}
+#teams-body .house-link:hover strong,#rankings-body .house-link:hover strong,#teams-body .name-with-banner:hover{color:#f0c45c}

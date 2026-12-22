@@ -625,6 +625,8 @@ const currentPages = ['current-season', 'record-book-page'];
 const historyPages = ['h2h', 'matchup', 'standings', 'seasons', 'champions', 'accolades', 'draft-room'];
 
 function switchPage(route) {
+    // The Gazette (Announcements) now sits at the bottom of the Overview page
+    if (route === 'maesters-gazette') route = 'landing';
     // The old Rivalries page now lives in H2H Records, filtered to the Bowl games
     if (route === 'rivalries') {
         if (!h2hRivalriesOnly) toggleRivalryFilter();
@@ -661,8 +663,8 @@ function switchPage(route) {
     if (pageId === 'current-season') {
         loadSleeperMatchups();
     } else if (pageId === 'team-profiles') {
-        initTeamProfileDropdown();
-    } else if (pageId === 'maesters-gazette') {
+        initTeamProfileDropdown(routeParam);
+    } else if (pageId === 'landing') {
         renderGazette();
     } else if (pageId === 'h2h') {
         renderH2H();
@@ -1555,7 +1557,7 @@ function calculateRankings(activeOnly = false) {
     let arr = Object.keys(stats).filter(team => !activeOnly || isActiveHouse(team)).map(team => {
         let data = stats[team];
         let pts = (data.firsts * 5) + (data.seconds * 2) + (data.thirds * 1.5) + (data.playoffApps * 0.5) + (data.bestRecordReg * 1) + (data.mostPtsReg * 1) + (data.lasts * -1);
-        return { team: formatNameWithBanner(team), firsts: data.firsts, seconds: data.seconds, thirds: data.thirds, lasts: data.lasts,
+        return { rawTeam: team, team: formatNameWithBanner(team), firsts: data.firsts, seconds: data.seconds, thirds: data.thirds, lasts: data.lasts,
                  playoffApps: data.playoffApps, bestRecordReg: data.bestRecordReg, mostPtsReg: data.mostPtsReg, pts };
     });
 
@@ -2501,11 +2503,12 @@ function renderCurrentSeasonDisplay() {
     `;
 }
 
-function initTeamProfileDropdown() {
+function initTeamProfileDropdown(houseName) {
     const select = document.getElementById('profile-house-select');
     if (!select) return;
     const availableTeams = getAvailableTeams().sort((a, b) => a.localeCompare(b));
-    const currentVal = select.value;
+    const wanted = houseName && availableTeams.find(t => t.toLowerCase() === String(houseName).trim().toLowerCase());
+    const currentVal = wanted || select.value;
 
     select.innerHTML = availableTeams.map(t => `<option value="${t}" ${currentVal === t ? 'selected' : ''}>${t}</option>`).join('');
     renderTeamProfile();
@@ -2907,7 +2910,7 @@ function renderRankings() {
     document.getElementById('rankings-body').innerHTML = rankings.map((row) => `
         <tr>
             <td><strong>${row.displayRank}</strong></td>
-            <td><strong>${row.team}</strong></td>
+            <td class="house-link" data-house="${row.rawTeam}"><strong>${row.team}</strong></td>
             <td>${row.firsts}</td>
             <td>${row.seconds}</td>
             <td>${row.thirds}</td>
@@ -3464,7 +3467,7 @@ function renderHousesDirectory() {
 
     document.getElementById('teams-body').innerHTML = teamStats.map(row => `
         <tr>
-            <td><strong>${row.team}</strong></td>
+            <td class="house-link" data-house="${row.rawTeam}"><strong>${row.team}</strong></td>
             <td>${row.seasonsPlayed}</td>
             <td>${row.playoffApps}</td>
             <td>${row.champApps}</td>
@@ -4015,6 +4018,7 @@ function pickGameOfTheWeek(games, weeks, rosterHouse, wk, cs) {
 
 function renderLiveHeader() {
     renderLeagueMeta();
+    renderOverviewExtras();
     const sb = document.getElementById('scoreboard');
     const dash = document.getElementById('home-dash');
     const cs = realmData.currentSeason;
@@ -4056,12 +4060,8 @@ function renderLiveHeader() {
         const share = total > 0 ? Math.round(100 * A.p / total) : 50;
         const st = rows.slice();
         sortStandingsArray(st);
-        const mostPts = rows.slice().sort((x, y) => (y.pts || 0) - (x.pts || 0))[0];
-        let hi = null;
-        weeks.forEach((w, i) => (w || []).forEach(m => { if (m && m.matchup_id && (!hi || m.points > hi.p)) hi = { n: rh[m.roster_id], p: Number(m.points) || 0, wk: i + 1 }; }));
         const playoffSpots = 6, byes = 2;
         const team = t => `<div class="mu-team">${houseAvatar(t.n)}<span class="nm">${t.n}</span><span class="rec">${seed(t.n) < 99 ? `#${seed(t.n)} seed &middot; ` : ''}${rec(t.n)}</span></div>`;
-        const leader = (n, label, value) => n ? `<div class="leader">${houseAvatar(n)}<div><div class="lb">${label}</div><div class="nm">${n}</div></div><span class="v">${value}</span></div>` : '';
 
         dash.innerHTML = `
             <div>
@@ -4083,11 +4083,6 @@ function renderLiveHeader() {
                 <div class="card">
                     <div class="card-h"><h3>Standings</h3><a href="#/current-season" onclick="switchPage('current-season'); return false;">Full table &rarr;</a></div>
                     ${st.map((s, i) => `<div class="stand-row${i === playoffSpots - 1 ? ' cut' : ''}${i >= playoffSpots ? ' out' : ''}"><span class="rk">${i + 1}</span>${houseAvatar(s.team, 26)}<span class="nm">${s.team}${i < byes ? '<span class="bye">BYE</span>' : ''}</span><span class="rec">${s.w || 0}-${s.l || 0}${s.t ? '-' + s.t : ''}</span><span class="pf">${Math.round(s.pts || 0).toLocaleString()} PF</span></div>`).join('')}
-                </div>
-                <div class="leaders">
-                    ${st[0] ? leader(st[0].team, 'Best record', `${st[0].w || 0}-${st[0].l || 0}`) : ''}
-                    ${mostPts ? leader(mostPts.team, 'Most points', Math.round(mostPts.pts || 0).toLocaleString()) : ''}
-                    ${hi && hi.p > 0 ? leader(hi.n, `High score &middot; Wk ${hi.wk}`, hi.p.toFixed(2)) : ''}
                 </div>
             </div>`;
         dash.hidden = false;
@@ -4111,4 +4106,129 @@ function scheduleScoreboardRefresh(active) {
         } catch (e) { /* keep the last scores */ }
         renderLiveHeader();
     }, 2 * 60 * 1000);
+}
+
+// Houses Directory and Prestige Rankings: clicking a house opens its House Profile.
+function openHouseProfile(name) {
+    if (name) switchPage(`team-profiles/${encodeURIComponent(name.toLowerCase())}`);
+}
+document.addEventListener('click', e => {
+    const table = e.target.closest('#teams-body, #rankings-body');
+    if (!table) return;
+    const cell = e.target.closest('.house-link');
+    if (cell) return openHouseProfile(cell.dataset.house);
+    const banner = e.target.closest('.name-with-banner');
+    const img = banner && banner.querySelector('.name-banner-icon');
+    if (img) openHouseProfile(img.alt.replace(/ Banner$/, ''));
+});
+
+// Overview page: this season's leaders (the accolades so far) and a few tidbits.
+// Uses finished weeks only. Ties list every house that shares the lead.
+function renderOverviewExtras() {
+    const box = document.getElementById('overview-extras');
+    const cs = realmData.currentSeason;
+    if (!box) return;
+    const games = cs ? getLiveCompletedGames(cs) : [];
+    if (!games.length) { box.innerHTML = ''; return; }
+
+    const reg = games.filter(g => g.week <= REG_SEASON_WEEKS);
+    const regWeeks = reg.reduce((m, g) => Math.max(m, g.week), 0);
+    const rows = getLiveRegularSeasonRows(cs).slice();
+    sortStandingsArray(rows);
+    const fmt = n => Number(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const whole = n => Math.round(n).toLocaleString();
+    const names = list => list.join(' & ');
+    // Every house sharing the best value of fn (higher is better unless low is set)
+    const best = (items, fn, low) => {
+        if (!items.length) return null;
+        const vals = items.map(fn);
+        const top = low ? Math.min(...vals) : Math.max(...vals);
+        return { items: items.filter((x, i) => vals[i] === top), val: top };
+    };
+
+    // One entry per house per game
+    const perHouse = [];
+    games.forEach(g => {
+        if (!g.a || !g.b) return;
+        perHouse.push({ n: g.a, pts: g.scoreA, opp: g.b, oppPts: g.scoreB, week: g.week });
+        perHouse.push({ n: g.b, pts: g.scoreB, opp: g.a, oppPts: g.scoreA, week: g.week });
+    });
+    const regHouse = perHouse.filter(x => x.week <= REG_SEASON_WEEKS);
+
+    // Weekly high scores ($50 each in the regular season)
+    const weeklyWins = {};
+    for (let w = 1; w <= regWeeks; w++) {
+        const wk = regHouse.filter(x => x.week === w);
+        const top = best(wk, x => x.pts);
+        if (top) top.items.forEach(x => { weeklyWins[x.n] = (weeklyWins[x.n] || 0) + 1; });
+    }
+    const highWins = best(Object.keys(weeklyWins), n => weeklyWins[n]);
+
+    const recordOf = r => `${r.w || 0}-${r.l || 0}${r.t ? '-' + r.t : ''}`;
+    const winPct = r => ((r.w || 0) + (r.t || 0) / 2) / Math.max(1, (r.w || 0) + (r.l || 0) + (r.t || 0));
+    const bestRec = best(rows, winPct);
+    const mostPts = best(rows, r => Number(r.pts) || 0);
+    const fewestPa = best(rows, r => Number(r.against) || 0, true);
+    const mostPa = best(rows, r => Number(r.against) || 0);
+    const hiGame = best(regHouse, x => x.pts);
+    const loGame = best(regHouse, x => x.pts, true);
+
+    const tile = (houses, label, value, sub) => houses && houses.length ? `
+        <div class="leader">${houseAvatar(houses[0])}<div><div class="lb">${label}</div><div class="nm">${names(houses)}</div>${sub ? `<div class="sub">${sub}</div>` : ''}</div><span class="v">${value}</span></div>` : '';
+    const weeksOf = items => 'Wk ' + [...new Set(items.map(x => x.week))].join(', ');
+
+    const tiles = [
+        bestRec && tile(bestRec.items.map(r => r.team), 'Best record', recordOf(bestRec.items[0])),
+        mostPts && tile(mostPts.items.map(r => r.team), 'Most points', whole(mostPts.val)),
+        hiGame && tile(hiGame.items.map(x => x.n), 'Highest score', fmt(hiGame.val), weeksOf(hiGame.items)),
+        highWins && tile(highWins.items, 'Weekly high scores', `${highWins.val}&times;`, `$${highWins.val * 50} won`),
+        fewestPa && tile(fewestPa.items.map(r => r.team), 'Easiest schedule', whole(fewestPa.val), 'Fewest points against'),
+        mostPa && tile(mostPa.items.map(r => r.team), 'Toughest schedule', whole(mostPa.val), 'Most points against'),
+        loGame && tile(loGame.items.map(x => x.n), 'Lowest score', fmt(loGame.val), weeksOf(loGame.items))
+    ].filter(Boolean).join('');
+
+    // Tidbits
+    const tidbits = [];
+    const add = (house, html) => tidbits.push(`<li>${houseAvatar(house, 26)}<span>${html}</span></li>`);
+
+    // Current streaks (most recent finished games first)
+    const streaks = {};
+    [...new Set(perHouse.map(x => x.n))].forEach(n => {
+        const list = perHouse.filter(x => x.n === n).sort((a, b) => b.week - a.week);
+        if (!list.length) return;
+        const won = list[0].pts > list[0].oppPts;
+        let len = 0;
+        for (const x of list) { if (x.pts === x.oppPts || (x.pts > x.oppPts) !== won) break; len++; }
+        streaks[n] = { won, len };
+    });
+    const hot = best(Object.keys(streaks).filter(n => streaks[n].won), n => streaks[n].len);
+    if (hot && hot.val >= 2) add(hot.items[0], `<b>${names(hot.items)}</b> ${hot.items.length > 1 ? 'have' : 'has'} won ${hot.val} straight.`);
+    const cold = best(Object.keys(streaks).filter(n => !streaks[n].won), n => streaks[n].len);
+    if (cold && cold.val >= 2) add(cold.items[0], `<b>${names(cold.items)}</b> ${cold.items.length > 1 ? 'have' : 'has'} lost ${cold.val} in a row.`);
+
+    const decided = games.filter(g => g.a && g.b && g.scoreA !== g.scoreB);
+    const margin = g => Math.abs(g.scoreA - g.scoreB);
+    const winner = g => g.scoreA > g.scoreB ? g.a : g.b, loser = g => g.scoreA > g.scoreB ? g.b : g.a;
+    const close = best(decided, margin, true);
+    if (close) { const g = close.items[0]; add(winner(g), `Closest game: <b>${winner(g)}</b> beat <b>${loser(g)}</b> by ${fmt(margin(g))} in Week ${g.week}.`); }
+    const blow = best(decided, margin);
+    if (blow) { const g = blow.items[0]; add(winner(g), `Biggest blowout: <b>${winner(g)}</b> over <b>${loser(g)}</b> by ${fmt(margin(g))} in Week ${g.week}.`); }
+
+    const losses = perHouse.filter(x => x.pts < x.oppPts), wins = perHouse.filter(x => x.pts > x.oppPts);
+    const heart = best(losses, x => x.pts);
+    if (heart) { const x = heart.items[0]; add(x.n, `Heartbreaker: <b>${x.n}</b> scored ${fmt(x.pts)} in Week ${x.week} and still lost to ${x.opp}.`); }
+    const lucky = best(wins, x => x.pts, true);
+    if (lucky) { const x = lucky.items[0]; add(x.n, `Lucky break: <b>${x.n}</b> won with just ${fmt(x.pts)} in Week ${x.week} against ${x.opp}.`); }
+
+    // Out of the playoffs, but among the top scorers
+    const byPts = rows.slice().sort((a, b) => (b.pts || 0) - (a.pts || 0));
+    const snub = rows.slice(PLAYOFF_TEAMS).find(r => byPts.indexOf(r) < PLAYOFF_TEAMS);
+    if (snub && rows.length > PLAYOFF_TEAMS) add(snub.team, `<b>${snub.team}</b> ranks #${byPts.indexOf(snub) + 1} in points but sits outside the playoff line at ${recordOf(snub)}.`);
+
+    const through = regWeeks >= REG_SEASON_WEEKS ? 'Regular season' : `Through Week ${regWeeks}`;
+    box.innerHTML = `
+        <div class="section-heading"><h3>${cs.year} Season Leaders</h3><span>${through}</span></div>
+        <div class="ov-leaders">${tiles}</div>
+        ${tidbits.length ? `<div class="section-heading"><h3>Around the Realm</h3><span>${cs.year} tidbits</span></div>
+        <ul class="tidbits card">${tidbits.join('')}</ul>` : ''}`;
 }
