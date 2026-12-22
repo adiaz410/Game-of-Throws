@@ -4106,7 +4106,8 @@ function renderLiveHeader() {
         const lead = sr => sr.wA === sr.wB ? `Series tied ${sr.wA}&ndash;${sr.wB}` : `${sr.wA > sr.wB ? sr.a : sr.b} leads ${Math.max(sr.wA, sr.wB)}&ndash;${Math.min(sr.wA, sr.wB)}`;
         const lastMeet = sr => { const l = sr.last; if (!l) return 'First meeting'; return `Last time: ${l.win} ${l.ws.toFixed(2)}&ndash;${l.ls.toFixed(2)} (${l.year}, ${l.playoff ? 'playoffs' : 'Wk ' + l.week})`; };
         const gotwBowl = bowlOf(A, B);
-        const rivals = games.filter(g => g !== game && bowlOf(g[0], g[1]));
+        // Every bowl game this week, the Game of the Week first if it is one
+        const rivals = [game, ...games.filter(g => g !== game)].filter(g => bowlOf(g[0], g[1]));
         const sc = (t, o) => `<i class="${won(t, o).trim()}">${started || final ? t.p.toFixed(2) : '&ndash;'}</i>`;
 
         dash.innerHTML = `
