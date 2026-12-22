@@ -157,3 +157,28 @@ button.mini:hover{border-color:rgba(240,196,92,.35)}
   .record-book-table tr:not(.rb-group) td:nth-child(2)::before{content:'MOST'}
   .record-book-table tr:not(.rb-group) td:nth-child(3)::before{content:'LEAST'}
 }
+
+/* H2H Grid Matrix: compact, fits the page without sideways scrolling */
+.matrix-table{table-layout:fixed;width:100%;font-size:.8rem!important}
+.matrix-table th,.matrix-table td{padding:.4rem .15rem!important;font-size:.8rem!important;line-height:1.1}
+.matrix-table thead th:first-child,.matrix-table tbody th{width:118px}
+.matrix-table .name-banner-icon{width:15px!important;height:21px!important}
+.matrix-table thead th{vertical-align:bottom;font-size:.6rem!important;letter-spacing:.04em!important}
+.matrix-table thead th .name-with-banner{flex-direction:column-reverse;gap:4px}
+.matrix-table thead th:first-child{font-size:.58rem!important;text-align:left;padding-left:.75rem!important}
+.matrix-table tbody th{text-align:left!important;padding-left:.75rem!important;font-size:.72rem!important;letter-spacing:.04em}
+.matrix-table tbody th .name-with-banner{gap:6px}
+.matrix-table td{font-variant-numeric:tabular-nums;font-weight:700}
+.matrix-table td.matrix-cell-win{background:rgba(95,209,139,.06)}
+.matrix-table td.matrix-cell-loss{background:rgba(255,107,107,.06)}
+.matrix-table td.matrix-cell-tie{font-weight:500}
+@media (max-width:760px){.matrix-table{table-layout:auto;width:auto}.matrix-table th,.matrix-table td{padding:.35rem .4rem!important;min-width:38px}}
+
+/* Season headline (top of each finished season's page) */
+.season-headline{display:flex;align-items:center;gap:1.3rem;background:radial-gradient(700px 200px at 0% 0%,rgba(240,196,92,.16),transparent 70%),#131316;border:1px solid rgba(240,196,92,.28);border-radius:16px;padding:1.3rem 1.5rem;margin:0 0 2rem}
+.season-headline .av{border-width:4px!important}
+.sh-eyebrow{font-size:.68rem;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:#f0c45c;margin-bottom:.25rem}
+.season-headline .sh-title{font-family:'Barlow Condensed',sans-serif!important;font-weight:800!important;font-size:2rem!important;line-height:1.05;text-transform:none!important;letter-spacing:.005em!important;color:#fff!important;margin:0 0 .45rem!important}
+.sh-deck{margin:0;color:#b9bcc6;font-size:.95rem;line-height:1.5}
+.sh-deck b{color:#fff}
+@media (max-width:760px){.season-headline{align-items:flex-start;padding:1rem;gap:.9rem}.season-headline .av{width:44px!important;height:44px!important}.season-headline .sh-title{font-size:1.45rem!important}.sh-deck{font-size:.85rem}}

@@ -2334,6 +2334,7 @@ if (!details.isLocked) {
                 <div class="page-header">
                     <h2>${year} Season</h2>
                 </div>
+                ${renderSeasonHeadline(year, details)}
                 <h3 style="font-family:'Cinzel',serif; color:var(--border-gold); margin-bottom:1rem;">Playoff Bracket</h3>
                 ${renderBracketRounds(qfHtml, semisHtml, champHtml, tpHtml)}
                 <h3 style="font-family:'Cinzel',serif; color:var(--border-gold); margin: 2rem 0 1rem 0;">Season Standings</h3>
@@ -2491,7 +2492,10 @@ function renderCurrentSeasonDisplay() {
         currentSectionHeader.textContent = `${seasonYear} Season`;
     }
 
+    // Once the championship is final, the season gets its headline
+    const liveHistory = getLiveSeasonHistory();
     document.getElementById('current-season-display').innerHTML = `
+        ${liveHistory && liveHistory.championship ? renderSeasonHeadline(seasonYear, liveHistory) : ''}
         ${bracketDisplayHtml}
         <h3 style="font-family:'Cinzel',serif; color:var(--border-gold); margin: 2rem 0 1rem 0;">Season Standings</h3>
         <div class="table-container table-compact">
@@ -3567,7 +3571,7 @@ function applySleeperHouseStatuses(leagueHouses) {
 //  MAESTER'S GAZETTE: automatic weekly recaps for the current season
 // =====================================================================
 
-let openRecapWeek = null;
+let openRecapWeek = null; // the one expanded Gazette entry (null: all collapsed)
 
 function recapPick(seed, lines) {
     let h = 0;
@@ -3697,7 +3701,6 @@ function renderWeeklyRecaps() {
     const games = getLiveCompletedGames(cs);
     const weeks = [...new Set(games.map(g => g.week))].sort((a, b) => b - a);
     if (!weeks.length) return '';
-    if (openRecapWeek === null || !weeks.includes(openRecapWeek)) openRecapWeek = weeks[0];
     return `<div class="recap-list">` + weeks.map(week => {
         const recap = buildWeeklyRecap(cs.year, week, games);
         if (!recap) return '';
@@ -3714,7 +3717,7 @@ function renderWeeklyRecaps() {
 }
 
 function toggleRecapWeek(week) {
-    openRecapWeek = openRecapWeek === week ? -1 : week;
+    openRecapWeek = openRecapWeek === week ? null : week;
     const box = document.getElementById('gazette-recaps');
     if (box) box.innerHTML = renderWeeklyRecaps();
 }
@@ -4240,4 +4243,69 @@ function renderOverviewExtras() {
         <div class="ov-leaders">${tiles}</div>
         ${tidbits.length ? `<div class="section-heading"><h3>Around the Realm</h3><span>${cs.year} tidbits</span></div>
         <ul class="tidbits card">${tidbits.join('')}</ul>` : ''}`;
+}
+
+// ---------------------------------------------------------------------------
+// Season headline: written automatically from the results once the
+// championship is final. Shown at the top of each season's page.
+// ---------------------------------------------------------------------------
+function buildSeasonHeadline(year, details) {
+    const g = details && details.championship;
+    if (!g || !g.t1 || !g.t2 || (g.winner !== 1 && g.winner !== 2)) return null;
+    const champ = g.winner === 2 ? g.t2 : g.t1, runner = g.winner === 2 ? g.t1 : g.t2;
+    const cs = Number(g.winner === 2 ? g.score2 : g.score1) || 0, rs = Number(g.winner === 2 ? g.score1 : g.score2) || 0;
+    const hasScores = cs + rs > 0;
+    const margin = hasScores ? cs - rs : 20; // no scores: skip the close-game / blowout headlines
+    const standings = details.standings || [];
+    const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+    const seedOf = t => { const i = standings.findIndex(s => same(s.team, t)); return i < 0 ? null : i + 1; };
+    const seed = seedOf(champ), rSeed = seedOf(runner);
+
+    // Earlier champions, oldest first
+    const earlier = Object.keys(realmData.pastSeasonDetails || {})
+        .filter(y => parseInt(y) < parseInt(year)).sort((a, b) => parseInt(a) - parseInt(b))
+        .map(y => { const c = realmData.pastSeasonDetails[y].championship; return c && (c.winner === 1 || c.winner === 2) ? (c.winner === 2 ? c.t2 : c.t1) : null; });
+    const priorTitles = earlier.filter(c => same(c, champ)).length;
+    const repeat = earlier.length > 0 && same(earlier[earlier.length - 1], champ);
+    const ordinal = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] || 'th'));
+
+    let title;
+    if (!earlier.length) title = `${champ} Claims the Realm's First Crown`;
+    else if (repeat) title = `${champ} Defends the Iron Throne`;
+    else if (margin < 5) title = `${champ} Survives a Thriller for the Iron Throne`;
+    else if (margin >= 40) title = `${champ} Routs ${runner} to Seize the Iron Throne`;
+    else if (priorTitles === 0) {
+        const ledPoints = standings.length && same(standings.slice().sort((a, b) => (b.pts || 0) - (a.pts || 0))[0].team, champ);
+        if (seed === 1 && ledPoints) title = `${champ} Dominates Start to Finish for a First Crown`;
+        else if (rSeed === 1) title = `${champ} Topples Top Seed ${runner} for a First Crown`;
+        else if (seed && seed >= 4) title = `#${seed} Seed ${champ} Crashes the Throne for a First Crown`;
+        else if (seed === 1) title = `Top Seed ${champ} Finishes the Job for a First Crown`;
+        else title = `${champ} Claims a First Crown`;
+    }
+    else if (seed && seed >= 4) title = `From the #${seed} Seed, ${champ} Storms the Iron Throne`;
+    else if (seed === 1) title = `Top Seed ${champ} Rules the Realm`;
+    else title = `${champ} Takes a ${ordinal(priorTitles + 1)} Crown`;
+
+    const label = (t, s) => `${s ? `#${s} ` : ''}<b>${t}</b>`;
+    const parts = [`${label(champ, seed)} beat ${label(runner, rSeed)}${hasScores ? ` ${cs.toFixed(2)}&ndash;${rs.toFixed(2)}` : ''} in the championship${repeat ? ' for back-to-back titles' : ''}.`];
+    if (earlier.length && !/Crown$/.test(title)) parts.push(priorTitles ? `It's ${champ}'s ${ordinal(priorTitles + 1)} title.` : `It's ${champ}'s first title.`);
+    const tp = details.thirdPlaceGame;
+    const third = tp && (tp.winner === 1 || tp.winner === 2) ? (tp.winner === 2 ? tp.t2 : tp.t1) : null;
+    const coin = standings.length ? standings.slice().sort((a, b) => (b.pts || 0) - (a.pts || 0))[0].team : null;
+    const fool = standings.length ? standings[standings.length - 1].team : null;
+    const extras = [];
+    if (third) extras.push(`<b>${third}</b> took third`);
+    if (coin) extras.push(`<b>${coin}</b> led the league in points`);
+    if (fool) extras.push(`<b>${fool}</b> finished last as the Mad King's Fool`);
+    if (extras.length) parts.push(extras.length > 1 ? `${extras.slice(0, -1).join(', ')}, and ${extras[extras.length - 1]}.` : `${extras[0]}.`);
+    return { title, deck: parts.join(' '), champ };
+}
+
+function renderSeasonHeadline(year, details) {
+    const h = buildSeasonHeadline(year, details);
+    if (!h) return '';
+    return `<div class="season-headline">
+        ${houseAvatar(h.champ, 64)}
+        <div><div class="sh-eyebrow">${year} Season &middot; Final</div><h3 class="sh-title">${h.title}</h3><p class="sh-deck">${h.deck}</p></div>
+    </div>`;
 }
