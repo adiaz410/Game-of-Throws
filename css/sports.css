@@ -127,3 +127,33 @@ button.mini:hover{border-color:rgba(240,196,92,.35)}
 .leader .av{border-width:3.5px!important}
 .mu-team .av{border-width:5px!important}
 .gazette-empty{background:#131316;border:1px solid rgba(255,255,255,.07);border-radius:16px;padding:1.2rem 1.3rem;color:#8b8f9c;font-style:italic;margin-bottom:2.5rem}
+
+/* Record Book: grouped rows, one line per record holder, value on the right */
+.record-book-table{table-layout:fixed;width:100%}
+.record-book-table .rb-col-label{width:18%}
+.record-book-table td{vertical-align:middle!important;padding:.7rem 1rem!important}
+.record-book-table th{padding:.75rem 1rem!important}
+.record-book-table td+td{border-left:1px solid rgba(255,255,255,.05)}
+.record-book-table .rb-label-cell{font-weight:600;color:#d7d8de}
+.record-book-table tr.rb-group td{background:#18181c!important;font-family:'Barlow Condensed',sans-serif!important;font-weight:800;font-size:.95rem!important;letter-spacing:.06em;text-transform:uppercase;color:#f0c45c!important;padding:.55rem 1rem!important;border-left:none}
+.rb-cell{display:flex;align-items:center;justify-content:space-between;gap:1rem}
+.rb-who{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .9rem;min-width:0;font-size:.9rem}
+.rb-name{display:inline-flex;align-items:center;gap:.4rem;white-space:nowrap;color:#fff;font-weight:600}
+.rb-wk{font-size:.72rem;font-weight:600;color:#8b8f9c;background:#1f1f24;border-radius:5px;padding:.1rem .35rem}
+.rb-note{flex-basis:100%;font-size:.7rem;color:#8b8f9c;letter-spacing:.02em}
+.rb-val{flex:none;font-family:'Barlow Condensed',sans-serif!important;font-weight:700;font-size:1.3rem;color:#f0c45c;font-variant-numeric:tabular-nums;white-space:nowrap}
+.rb-val small{font-family:'Inter',sans-serif;font-size:.68rem;font-weight:600;color:#8b8f9c;margin-left:.25rem}
+@media (max-width:760px){
+  .record-book-table{table-layout:auto}
+  .record-book-table tr.rb-group{display:block}
+  .record-book-table tr.rb-group td{display:block}
+  .record-book-table td+td{border-left:none}
+  .record-book-table .rb-label-cell{border-bottom:none!important;padding-bottom:.1rem!important;color:#8b8f9c;font-size:.75rem!important;text-transform:uppercase;letter-spacing:.06em}
+  .rb-cell{flex-direction:column;align-items:flex-start;gap:.15rem}
+  .rb-val{font-size:1.1rem}
+}
+@media (max-width:600px){
+  .record-book-table tr:not(.rb-group) td:nth-child(2)::before,.record-book-table tr:not(.rb-group) td:nth-child(3)::before{display:block;font-size:.6rem;font-weight:700;letter-spacing:.1em;color:#6c6f7a;margin-bottom:.15rem}
+  .record-book-table tr:not(.rb-group) td:nth-child(2)::before{content:'MOST'}
+  .record-book-table tr:not(.rb-group) td:nth-child(3)::before{content:'LEAST'}
+}

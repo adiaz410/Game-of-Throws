@@ -3734,23 +3734,24 @@ const recordBookObservers = {};
 
 const RECORD_BOOK_POSITIONS = ['QB', 'RB', 'WR', 'TE', 'K', 'DEF'];
 const RECORD_BOOK_ROWS = [
-    { key: 'tds', label: 'Touchdowns', unit: 'TD', hi: 'Most', lo: 'Least', dp: 0 },
-    { key: 'tdQB', label: 'QB touchdowns', unit: 'TD', hi: 'Most', lo: 'Least', dp: 0, sub: true },
-    { key: 'tdRB', label: 'RB touchdowns', unit: 'TD', hi: 'Most', lo: 'Least', dp: 0, sub: true },
-    { key: 'tdWR', label: 'WR touchdowns', unit: 'TD', hi: 'Most', lo: 'Least', dp: 0, sub: true },
-    { key: 'tdTE', label: 'TE touchdowns', unit: 'TD', hi: 'Most', lo: 'Least', dp: 0, sub: true },
-    { key: 'QB', label: 'QB points', hi: 'Most', lo: 'Least' },
-    { key: 'RB', label: 'RB points', hi: 'Most', lo: 'Least' },
-    { key: 'WR', label: 'WR points', hi: 'Most', lo: 'Least' },
-    { key: 'TE', label: 'TE points', hi: 'Most', lo: 'Least' },
-    { key: 'K', label: 'K points', hi: 'Most', lo: 'Least' },
-    { key: 'DEF', label: 'DEF points', hi: 'Most', lo: 'Least' },
-    { key: 'passYd', label: 'Passing yards', unit: 'yds', hi: 'Most', lo: 'Least', dp: 0 },
-    { key: 'rushYd', label: 'Rushing yards', unit: 'yds', hi: 'Most', lo: 'Least', dp: 0 },
-    { key: 'recYd', label: 'Receiving yards', unit: 'yds', hi: 'Most', lo: 'Least', dp: 0 },
-    { key: 'fgm', label: 'Field goals', unit: 'FG', hi: 'Most', lo: 'Least', dp: 0 },
-    { key: 'luck', label: 'Luck', hi: 'Unluckiest: highest score in a loss', lo: 'Luckiest: lowest score in a win' },
-    { key: 'pa', label: 'Strength of schedule', hi: 'Hardest: most points against', lo: 'Easiest: fewest points against' }
+    { group: 'Touchdowns', key: 'tds', label: 'All touchdowns', unit: 'TD', dp: 0 },
+    { key: 'tdQB', label: 'QB', unit: 'TD', dp: 0 },
+    { key: 'tdRB', label: 'RB', unit: 'TD', dp: 0 },
+    { key: 'tdWR', label: 'WR', unit: 'TD', dp: 0 },
+    { key: 'tdTE', label: 'TE', unit: 'TD', dp: 0 },
+    { group: 'Points by position', key: 'QB', label: 'QB' },
+    { key: 'RB', label: 'RB' },
+    { key: 'WR', label: 'WR' },
+    { key: 'TE', label: 'TE' },
+    { key: 'K', label: 'K' },
+    { key: 'DEF', label: 'DEF' },
+    { group: 'Yards & kicking', key: 'passYd', label: 'Passing yards', unit: 'yds', dp: 0 },
+    { key: 'rushYd', label: 'Rushing yards', unit: 'yds', dp: 0 },
+    { key: 'recYd', label: 'Receiving yards', unit: 'yds', dp: 0 },
+    { key: 'fgm', label: 'Field goals', unit: 'FG', dp: 0 },
+    // hi/lo: what the Most and Least columns mean for these rows
+    { group: 'Luck & schedule', key: 'luck', label: 'Luck', hi: 'Unluckiest · highest score in a loss', lo: 'Luckiest · lowest score in a win' },
+    { key: 'pa', label: 'Points against', hi: 'Toughest schedule', lo: 'Easiest schedule' }
 ];
 
 // Which house owns each roster in a Sleeper league. The current league can use its manual mappings;
@@ -3922,18 +3923,23 @@ function renderRecordBookTable(teamWeeks, view) {
     };
     const cell = (row, side) => {
         const winners = best(candidates(row.key, side), side);
-        if (!winners.length) return `<td><span class="rb-label">${side === 'hi' ? row.hi : row.lo}</span>-</td>`;
+        const note = row[side] ? `<div class="rb-note">${row[side]}</div>` : '';
+        if (!winners.length) return `<td><div class="rb-cell"><div class="rb-who"><span class="dr-muted">&ndash;</span>${note}</div></div></td>`;
         const dp = season ? 1 : (row.dp !== undefined ? row.dp : 2);
-        const value = `${winners[0].value.toFixed(dp)}${row.unit ? ' ' + row.unit : ''}`;
+        const value = `${winners[0].value.toFixed(dp)}${row.unit ? `<small>${row.unit}</small>` : ''}`;
         // A big tie (often zero touchdowns at a position) reads better as a count than a list
         const who = winners.length > 4
             ? `<span class="dr-muted">${winners.length} ${season ? 'houses' : 'team-weeks'} tied</span>`
-            : winners.map(c => `${formatNameWithBanner(c.house)}${c.week ? ` <span class="dr-muted">Wk ${c.week}</span>` : ''}`).join(', ');
-        return `<td><span class="rb-label">${side === 'hi' ? row.hi : row.lo}</span><div class="rb-who">${who}</div><div class="rb-val">${value}</div></td>`;
+            : winners.map(c => `<span class="rb-name">${formatNameWithBanner(c.house)}${c.week ? `<span class="rb-wk">Wk ${c.week}</span>` : ''}</span>`).join('');
+        return `<td><div class="rb-cell"><div class="rb-who">${who}${note}</div><div class="rb-val">${value}</div></div></td>`;
     };
+    const body = RECORD_BOOK_ROWS.map(row =>
+        (row.group ? `<tr class="rb-group"><td colspan="3">${row.group}</td></tr>` : '') +
+        `<tr><td class="rb-label-cell">${row.label}</td>${cell(row, 'hi')}${cell(row, 'lo')}</tr>`).join('');
     return `<div class="table-container"><table class="table-compact record-book-table">
-        <thead><tr><th>Record</th><th>${season ? 'Highest season average' : 'Best single week'}</th><th>${season ? 'Lowest season average' : 'Worst single week'}</th></tr></thead>
-        <tbody>${RECORD_BOOK_ROWS.map(row => `<tr class="${row.sub ? 'rb-sub' : ''}"><td><strong>${row.label}</strong></td>${cell(row, 'hi')}${cell(row, 'lo')}</tr>`).join('')}</tbody>
+        <colgroup><col class="rb-col-label"><col><col></colgroup>
+        <thead><tr><th></th><th>Most${season ? ' &middot; per game' : ' &middot; single week'}</th><th>Least${season ? ' &middot; per game' : ' &middot; single week'}</th></tr></thead>
+        <tbody>${body}</tbody>
     </table></div>
     <p class="dr-note">Starters only, regular season. Touchdowns are passing, rushing and receiving touchdowns; by position, they count for the starter's position (a flex player by his own). Yards count every starter, so a quarterback's rushing yards count as rushing. ${season ? 'Season averages are per game; luck averages only the games lost or won.' : 'Ties of more than four are shown as a count.'}</p>`;
 }
