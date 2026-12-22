@@ -4502,6 +4502,8 @@ function buildLeagueTransactions(raw, league, rosters) {
 }
 
 // ---- Overview: best pickup tile, recent moves, FAAB leaderboard
+let ovMovesView = 'waivers';
+function setOvMovesView(v) { ovMovesView = v; renderOverviewMoves(); }
 function renderOverviewMoves() {
     const box = document.getElementById('ov-moves');
     if (!box) return;
@@ -4523,21 +4525,30 @@ function renderOverviewMoves() {
             ${t.bid !== null ? `<span class="mv-bid">$${t.bid}</span>` : ''}</li>`;
         const tradeRow = ({ t, sides }) => `<li class="mv mv-trade">${sides.map(s => houseAvatar(s.house, 26)).join('')}<div class="mv-b"><div class="mv-h"><b>${sides.map(s => s.house).join(' &harr; ')}</b><span>Wk ${t.week}${t.reversed ? ' &middot; reversed' : ''}</span></div>
             ${sides.map(s => `<div class="tx-sub">${s.house} gets ${s.got.map(g => playerInfo(g.pid).name).concat(s.faabIn ? [`$${s.faabIn} FAAB`] : []).join(', ') || 'nothing'}</div>`).join('')}</div></li>`;
-        const faabRows = tx.faab.map(f => `<div class="fb-row">${houseAvatar(f.house, 26)}<span class="fb-nm">${f.house}</span>
+        const faabRows = tx.faab.map(f => `<div class="fb-row" title="${f.claims} claim${f.claims === 1 ? '' : 's'} won${f.top ? ` · top bid $${f.top.bid} on ${playerInfo(f.top.adds[0].pid).name}` : ''}">${houseAvatar(f.house, 22)}<span class="fb-nm">${f.house}</span>
             <span class="fb-bar"><i style="width:${tx.budget ? Math.min(100, 100 * f.used / tx.budget) : 0}%"></i></span>
-            <span class="fb-n"><b>$${f.used}</b><small>spent</small></span><span class="fb-n"><b>$${f.left}</b><small>left</small></span>
-            <span class="fb-n"><b>${f.claims}</b><small>won</small></span><span class="fb-n fb-top"><b>${f.top ? '$' + f.top.bid : '&ndash;'}</b><small>${f.top ? playerInfo(f.top.adds[0].pid).name : 'top bid'}</small></span></div>`).join('');
+            <span class="fb-n">$${f.used}</span><span class="fb-n fb-left">$${f.left}</span></div>`).join('');
+        const view = ovMovesView;
+        const link = view === 'trades' ? `<a href="#/trade-tracker" onclick="switchPage('trade-tracker'); return false;">Trade tracker &rarr;</a>`
+            : `<a href="#/transactions" onclick="switchPage('transactions'); return false;">All transactions &rarr;</a>`;
 
         box.innerHTML = `
-            <div class="section-heading"><h3>Recent Moves</h3><span>${cs ? cs.year : ''} waivers and trades</span></div>
             <div class="ov-moves-grid">
-                <div class="card"><div class="card-h"><h3>Latest waiver wins</h3><a href="#/transactions" onclick="switchPage('transactions'); return false;">All transactions &rarr;</a></div>
-                    ${waivers.length ? `<ul class="mv-list">${waivers.map(waiverRow).join('')}</ul>` : '<p class="tx-empty">No waiver claims yet.</p>'}</div>
-                <div class="card"><div class="card-h"><h3>Latest trades</h3><a href="#/trade-tracker" onclick="switchPage('trade-tracker'); return false;">Trade tracker &rarr;</a></div>
-                    ${trades.length ? `<ul class="mv-list">${trades.map(tradeRow).join('')}</ul>` : '<p class="tx-empty">No trades yet.</p>'}</div>
-            </div>
-            ${tx.isFaab && tx.budget ? `<div class="section-heading"><h3>FAAB Leaderboard</h3><span>$${tx.budget} budget &middot; most spent first</span></div>
-            <div class="card faab-board">${faabRows}</div>` : ''}`;
+                <div class="card moves-card">
+                    <div class="card-h"><div class="seg">
+                        <button class="${view === 'waivers' ? 'active' : ''}" onclick="setOvMovesView('waivers')">Latest waiver wins</button>
+                        <button class="${view === 'trades' ? 'active' : ''}" onclick="setOvMovesView('trades')">Latest trades</button>
+                    </div>${link}</div>
+                    ${view === 'trades'
+                        ? (trades.length ? `<ul class="mv-list">${trades.map(tradeRow).join('')}</ul>` : '<p class="tx-empty">No trades yet.</p>')
+                        : (waivers.length ? `<ul class="mv-list">${waivers.map(waiverRow).join('')}</ul>` : '<p class="tx-empty">No waiver claims yet.</p>')}
+                </div>
+                ${tx.isFaab && tx.budget ? `<div class="card faab-board">
+                    <div class="card-h"><h3>FAAB</h3><span class="fb-head"><span>Spent</span><span>Left</span></span></div>
+                    ${faabRows}
+                    <p class="fb-foot">$${tx.budget} budget &middot; most spent first</p>
+                </div>` : ''}
+            </div>`;
     });
 }
 

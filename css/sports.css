@@ -217,33 +217,36 @@ button.mini:hover{border-color:rgba(240,196,92,.35)}
 .rw-meta span:first-child{color:#d6d8de;font-weight:600}
 @media (max-width:760px){.rw-game{gap:.4rem}.rw-t{font-size:.85rem;gap:.35rem}.rw-s{font-size:1.15rem;gap:.4rem}.rw-meta{flex-direction:column;gap:.15rem;text-align:center}}
 
-/* Recent moves, FAAB leaderboard (Overview) */
-.ov-moves-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.25rem;margin-bottom:2.5rem}
+/* Recent moves, FAAB leaderboard (Overview): side by side */
+.ov-moves-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:1.25rem;margin:0 0 2.5rem;align-items:start}
+.seg{display:inline-flex;background:#0d0d10;border:1px solid rgba(255,255,255,.1);border-radius:999px;padding:3px}
+.seg button{background:none;border:0;border-radius:999px;padding:.4rem .85rem;font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:.95rem;letter-spacing:.06em;text-transform:uppercase;color:#8b8f9c;cursor:pointer}
+.seg button.active{background:linear-gradient(135deg,#f3d27e,#c9953f);color:#111}
 .mv-list{list-style:none;margin:0;padding:0}
-.mv{display:flex;align-items:flex-start;gap:.7rem;padding:.75rem 0;border-top:1px solid rgba(255,255,255,.07)}
-.mv:first-child{border-top:none;padding-top:.25rem}
+.mv{display:flex;align-items:flex-start;gap:.65rem;padding:.55rem 0;border-top:1px solid rgba(255,255,255,.07)}
+.mv:first-child{border-top:none;padding-top:.1rem}
 .mv-trade .av+.av{margin-left:-14px}
 .mv-b{flex:1;min-width:0}
-.mv-h{display:flex;justify-content:space-between;gap:.5rem;margin-bottom:.15rem}
+.mv-h{display:flex;justify-content:space-between;gap:.5rem}
 .mv-h b{color:#fff}.mv-h span{font-size:.72rem;color:#8b8f9c;white-space:nowrap}
-.mv-bid{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:1.3rem;color:#f0c45c}
+.mv-bid{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:1.25rem;color:#f0c45c}
 .tx-add{color:#5fd18b;font-size:.85rem}.tx-drop{color:#ff6b6b;font-size:.85rem}
 .tx-add .tx-player,.tx-drop .tx-player{color:#e8e9ed}
 .tx-player small{color:#8b8f9c;font-size:.72rem;font-weight:600}
 .tx-sub{font-size:.82rem;color:#b9bcc6}
 .tx-empty{color:#8b8f9c;margin:.5rem 0}
-.faab-board{margin-bottom:2.5rem;padding-top:.5rem!important;padding-bottom:.5rem!important}
-.fb-row{display:grid;grid-template-columns:26px 110px minmax(80px,1fr) 70px 70px 55px 150px;align-items:center;gap:.8rem;padding:.55rem 0;border-top:1px solid rgba(255,255,255,.07)}
-.fb-row:first-child{border-top:none}
-.fb-nm{font-weight:700;color:#fff}
-.fb-bar{height:8px;border-radius:6px;background:rgba(255,255,255,.08);overflow:hidden}
+.faab-board .card-h{margin-bottom:.35rem!important}
+.fb-head{display:flex;gap:0;font-size:.62rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:#8b8f9c}
+.fb-head span{width:46px;text-align:right}
+.fb-row{display:grid;grid-template-columns:22px 70px minmax(40px,1fr) 46px 46px;align-items:center;gap:.55rem;padding:.28rem 0;cursor:default}
+.fb-nm{font-weight:700;color:#fff;font-size:.85rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fb-bar{height:6px;border-radius:6px;background:rgba(255,255,255,.08);overflow:hidden}
 .fb-bar i{display:block;height:100%;background:linear-gradient(90deg,#c9953f,#f3d27e);border-radius:6px}
-.fb-n{display:flex;flex-direction:column;align-items:flex-end;line-height:1.1}
-.fb-n b{font-family:'Barlow Condensed',sans-serif;font-size:1.2rem;color:#fff}
-.fb-n small{font-size:.62rem;letter-spacing:.08em;text-transform:uppercase;color:#8b8f9c;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:150px}
-.fb-top{align-items:flex-start}.fb-top b{color:#f0c45c}.fb-top small{text-transform:none;letter-spacing:0;font-size:.72rem}
+.fb-n{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:1.05rem;color:#fff;text-align:right}
+.fb-left{color:#f0c45c}
+.fb-foot{margin:.5rem 0 0;font-size:.72rem;color:#8b8f9c}
 @media (max-width:900px){.ov-moves-grid{grid-template-columns:minmax(0,1fr)}}
-@media (max-width:760px){.fb-row{grid-template-columns:26px minmax(0,1fr) 52px 52px 40px;gap:.5rem}.fb-bar,.fb-top{display:none}.fb-nm{font-size:.9rem}}
+@media (max-width:760px){.moves-card .card-h{flex-wrap:wrap;gap:.5rem}.seg button{font-size:.82rem;padding:.35rem .65rem}}
 
 /* Transactions page */
 .tx-filters{display:flex;flex-wrap:wrap;gap:.5rem;margin:0 0 1.5rem}
