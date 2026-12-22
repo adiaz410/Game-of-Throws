@@ -16,5 +16,9 @@
 //   2024  Andrew Ends Justin's Last-to-Final Run
 //   2025  Ruck Avenges a 1.22-Point Loss to Mario With the Crown
 const SEASON_HEADLINES = {
-
+"2020": "Aaron Gets Revenge in a rematch of the Mangu Bowl on the biggest stage",
+"2022": "Mario claims the chip, finising a dominant season as the first to win as a #1 Seed",
+"2023": "In his fifth consecutive appearance in the big game, Aaron wins his Second title",
+"2024": "Andrew ends Justin's Last-to-Final run, capturing his first crown",
+"2025": "Ruck downs the #1 seed, claiming his first championship in the process",
 };
