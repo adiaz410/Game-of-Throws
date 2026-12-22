@@ -121,7 +121,7 @@ function collectAllGames() {
                     let t2 = pair[1];
                     let ownerA = getOwnerName(t1.houseName || SLEEPER_AUTO_HOUSE_MAP[t1.roster_id]);
                     let ownerB = getOwnerName(t2.houseName || SLEEPER_AUTO_HOUSE_MAP[t2.roster_id]);
-                    addGame(wk, ownerA, ownerB, parseFloat(t1.points) || 0, parseFloat(t2.points) || 0, parseInt(wk) >= 15);
+                    addGame(wk, ownerA, ownerB, parseFloat(t1.points) || 0, parseFloat(t2.points) || 0, parseInt(wk) >= playoffStartWeek(yr));
                 }
             }
         } else {
@@ -130,7 +130,7 @@ function collectAllGames() {
                 let wk = m.week;
                 let parts = m.score ? m.score.split(" - ") : [0, 0];
                 let matchType = m.type || "reg";
-                let playoff = String(matchType).toLowerCase().includes("playoff") || parseInt(wk) >= 15;
+                let playoff = String(matchType).toLowerCase().includes("playoff") || parseInt(wk) >= playoffStartWeek(yr);
                 addGame(wk, getOwnerName(m.owner), getOwnerName(m.opponentOwner), parseFloat(parts[0]) || 0, parseFloat(parts[1]) || 0, playoff);
             });
         }
@@ -260,7 +260,6 @@ function getHouseBanner(name) {
     return house ? house.banner : '';
 }
 
-const PLAYOFF_ROUND_NAMES = { 15: 'Quarterfinal', 16: 'Semifinal', 17: 'Final' };
 
 // Everything about one rivalry, from house A's point of view.
 function buildRivalryStats(houseA, houseB, allGames) {
@@ -314,7 +313,7 @@ function buildRivalryStats(houseA, houseB, allGames) {
 }
 
 function rivalryWeekLabel(g) {
-    return g.playoff ? (PLAYOFF_ROUND_NAMES[g.week] || 'Playoffs') : `Week ${g.week}`;
+    return g.playoff ? (seasonWeekLabel(g.year, g.week, true).replace(/^Week \d+$/, 'Playoffs')) : `Week ${g.week}`;
 }
 
 function rivalryGameLine(st, g) {
@@ -1108,6 +1107,15 @@ function calculateTeamStats() {
 // but only for fully completed weeks, so in-progress games never flip records.
 // Once a season is concluded it lives in pastSeasonDetails and is skipped here.
 const REG_SEASON_WEEKS = 14;
+// Playoffs start in Week 15 (Weeks 15-17), except 2020, when they were Weeks 14-16.
+function playoffStartWeek(year) { return String(year) === '2020' ? 14 : REG_SEASON_WEEKS + 1; }
+function regularSeasonWeeks(year) { return playoffStartWeek(year) - 1; }
+// "Week 9", or the playoff round for that season's playoff weeks
+function seasonWeekLabel(year, week, short) {
+    const r = Number(week) - playoffStartWeek(year);
+    if (r < 0) return `Week ${week}`;
+    return (short ? ['Quarterfinal', 'Semifinal', 'Final'] : ['Playoff Rd 1', 'Playoff Semis', 'Championship'])[r] || `Week ${week}`;
+}
 const FINAL_WEEK = 17;
 
 function getLiveSeason() {
@@ -1993,9 +2001,9 @@ function syncBracketData(details, doneWeek = FINAL_WEEK) {
     }
 
     let yr = details.year || (realmData.seasons && realmData.seasons.find(s => realmData.pastSeasonDetails[s.year] === details)?.year);
-    let rd1Week = yr === "2020" ? 14 : 15;
-    let semisWeek = yr === "2020" ? 15 : 16;
-    let champWeek = yr === "2020" ? 16 : 17;
+    let rd1Week = playoffStartWeek(yr);
+    let semisWeek = rd1Week + 1;
+    let champWeek = rd1Week + 2;
 
     const resolveMatchupData = (t1, t2, weekNum) => {
         let target1 = (t1 || "").trim().toLowerCase();
@@ -2331,23 +2339,7 @@ if (!details.isLocked) {
             <div class="page-header" style="border-bottom: none; margin-bottom: 1rem;">
                 <div class="action-btn-group">
                     <select id="season-${year}-week-select" onchange="renderArchivedSeasonMatchups('${year}')" class="ui-select">
-                        <option value="1">Week 1</option>
-                        <option value="2">Week 2</option>
-                        <option value="3">Week 3</option>
-                        <option value="4">Week 4</option>
-                        <option value="5">Week 5</option>
-                        <option value="6">Week 6</option>
-                        <option value="7">Week 7</option>
-                        <option value="8">Week 8</option>
-                        <option value="9">Week 9</option>
-                        <option value="10">Week 10</option>
-                        <option value="11">Week 11</option>
-                        <option value="12">Week 12</option>
-                        <option value="13">Week 13</option>
-                        <option value="14">Week 14</option>
-                        <option value="15">Playoff Rd 1 (W15)</option>
-                        <option value="16">Playoff Semis (W16)</option>
-                        <option value="17">Championship (W17)</option>
+                        ${Array.from({ length: playoffStartWeek(year) + 2 }, (_, k) => k + 1).map(w => `<option value="${w}">${seasonWeekLabel(year, w)}${w >= playoffStartWeek(year) ? ` (W${w})` : ''}</option>`).join('')}
                     </select>
                 </div>
             </div>
@@ -3238,7 +3230,7 @@ let draftRoomYear = '';
 let draftRoomRefresh = null;
 
 function draftRegularSeasonWeeks(year) {
-    return String(year) === '2020' ? 13 : REG_SEASON_WEEKS;
+    return regularSeasonWeeks(year);
 }
 
 // Season -> Sleeper league ID: saved on Conclude, plus the chain of past
@@ -4329,7 +4321,7 @@ function getSeasonHeadlines() {
 
         // Head-to-head before this final (all seasons), and this regular season
         allGames[year] = getSeasonGamesForHeadline(year, details);
-        const champWeek = year === '2020' ? 16 : FINAL_WEEK;
+        const champWeek = playoffStartWeek(year) + 2;
         let h2hW = 0, h2hL = 0, regLoss = null;
         Object.keys(allGames).forEach(y => allGames[y].forEach(g => {
             if (y === year && g.week >= champWeek) return;
@@ -4337,7 +4329,7 @@ function getSeasonHeadlines() {
             if (!cA && !cB) return;
             const mine = cA ? g.sa : g.sb, theirs = cA ? g.sb : g.sa;
             if (mine > theirs) h2hW++; else if (mine < theirs) h2hL++;
-            if (y === year && g.week <= REG_SEASON_WEEKS && mine < theirs) regLoss = theirs - mine;
+            if (y === year && g.week <= regularSeasonWeeks(year) && mine < theirs) regLoss = theirs - mine;
         }));
 
         const cPrev = prevRank(c), rPrev = prevRank(r);
