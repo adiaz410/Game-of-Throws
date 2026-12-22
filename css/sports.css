@@ -126,3 +126,4 @@ button.mini:hover{border-color:rgba(240,196,92,.35)}
 .sb-game .av{border-width:2.5px!important;box-shadow:0 0 0 1px #fff}
 .leader .av{border-width:3.5px!important}
 .mu-team .av{border-width:5px!important;box-shadow:0 0 0 2px #fff}
+.gazette-empty{background:#131316;border:1px solid rgba(255,255,255,.07);border-radius:16px;padding:1.2rem 1.3rem;color:#8b8f9c;font-style:italic;margin-bottom:2.5rem}

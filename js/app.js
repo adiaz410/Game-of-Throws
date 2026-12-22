@@ -14,7 +14,10 @@ let standingsSortState = {
 
 function renderGazette() {
     const box = document.getElementById('gazette-recaps');
-    if (box) box.innerHTML = renderWeeklyRecaps();
+    if (!box) return;
+    // Between a new season starting and its first final week there are no recaps yet
+    const cs = realmData.currentSeason;
+    box.innerHTML = renderWeeklyRecaps() || `<p class="gazette-empty">The ravens return once Week 1${cs && cs.year ? ` of the ${cs.year} season` : ''} is final.</p>`;
 }
 
 function setH2HView(view) {
