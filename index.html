@@ -46,6 +46,8 @@
             <div class="dropdown-content">
                 <button onclick="switchPage('current-season')">This Season</button>
                 <button onclick="switchPage('record-book')">Record Book</button>
+                <button onclick="switchPage('transactions')">Transactions</button>
+                <button onclick="switchPage('trade-tracker')">Trade Tracker</button>
             </div>
         </div>
 
@@ -73,7 +75,7 @@
         <section id="landing" class="page active">
             <!-- Game of the Week, standings and leaders (filled in from Sleeper) -->
             <div id="home-dash" class="dash" hidden></div>
-            <!-- This season's leaders and tidbits (filled in from Sleeper) -->
+            <!-- This season's leaders, recent moves and FAAB (filled in from Sleeper) -->
             <div id="overview-extras"></div>
 
             <!-- Automatic weekly recaps -->
@@ -299,6 +301,18 @@
             <div id="record-book" class="record-book"></div>
         </section>
 
+        <!-- TRANSACTIONS PAGE (Current Season ▸ Transactions): from Sleeper -->
+        <section id="transactions" class="page">
+            <div class="page-header"><h2>Transactions</h2></div>
+            <div id="transactions-content"></div>
+        </section>
+
+        <!-- TRADE TRACKER PAGE (Current Season ▸ Trade Tracker): from Sleeper -->
+        <section id="trade-tracker" class="page">
+            <div class="page-header"><h2>Trade Tracker</h2></div>
+            <div id="trade-tracker-content"></div>
+        </section>
+
         <!-- RANKINGS PAGE -->
         <section id="rankings" class="page">
             <div class="page-header">
@@ -498,6 +512,7 @@
     <script src="data/2025.js"></script>
     <script src="data/realm.js"></script>
     <script src="data/headlines.js"></script>
+    <script src="data/players.js"></script>
     <script src="js/app.js"></script>
 </body>
 </html>

@@ -645,7 +645,7 @@ async function archiveCurrentSeason(nextLeagueId) {
 }
 
 const teamsPages = ['teams', 'rankings', 'team-profiles'];
-const currentPages = ['current-season', 'record-book-page'];
+const currentPages = ['current-season', 'record-book-page', 'transactions', 'trade-tracker'];
 const historyPages = ['h2h', 'matchup', 'standings', 'seasons', 'champions', 'accolades', 'draft-room'];
 
 function switchPage(route) {
@@ -696,6 +696,10 @@ function switchPage(route) {
         renderMatchupPage(routeParam);
     } else if (pageId === 'draft-room') {
         loadDraftRoom(routeParam);
+    } else if (pageId === 'transactions') {
+        renderTransactionsPage();
+    } else if (pageId === 'trade-tracker') {
+        renderTradeTracker();
     } else if (pageId === 'record-book-page') {
         // The live record book needs this season's lineups, loaded with the standings on page load
         renderRecordBook();
@@ -4175,7 +4179,7 @@ document.addEventListener('click', e => {
     if (img) openHouseProfile(img.alt.replace(/ Banner$/, ''));
 });
 
-// Overview page: this season's leaders (the accolades so far) and a few tidbits.
+// Overview page: this season's leaders (the accolades so far), recent moves and the FAAB leaderboard.
 // Uses finished weeks only. Ties list every house that shares the lead.
 function renderOverviewExtras() {
     const box = document.getElementById('overview-extras');
@@ -4240,50 +4244,12 @@ function renderOverviewExtras() {
         loGame && tile(loGame.items.map(x => x.n), 'Lowest score', fmt(loGame.val), weeksOf(loGame.items))
     ].filter(Boolean).join('');
 
-    // Tidbits
-    const tidbits = [];
-    const add = (house, html) => tidbits.push(`<li>${houseAvatar(house, 26)}<span>${html}</span></li>`);
-
-    // Current streaks (most recent finished games first)
-    const streaks = {};
-    [...new Set(perHouse.map(x => x.n))].forEach(n => {
-        const list = perHouse.filter(x => x.n === n).sort((a, b) => b.week - a.week);
-        if (!list.length) return;
-        const won = list[0].pts > list[0].oppPts;
-        let len = 0;
-        for (const x of list) { if (x.pts === x.oppPts || (x.pts > x.oppPts) !== won) break; len++; }
-        streaks[n] = { won, len };
-    });
-    const hot = best(Object.keys(streaks).filter(n => streaks[n].won), n => streaks[n].len);
-    if (hot && hot.val >= 2) add(hot.items[0], `<b>${names(hot.items)}</b> ${hot.items.length > 1 ? 'have' : 'has'} won ${hot.val} straight.`);
-    const cold = best(Object.keys(streaks).filter(n => !streaks[n].won), n => streaks[n].len);
-    if (cold && cold.val >= 2) add(cold.items[0], `<b>${names(cold.items)}</b> ${cold.items.length > 1 ? 'have' : 'has'} lost ${cold.val} in a row.`);
-
-    const decided = games.filter(g => g.a && g.b && g.scoreA !== g.scoreB);
-    const margin = g => Math.abs(g.scoreA - g.scoreB);
-    const winner = g => g.scoreA > g.scoreB ? g.a : g.b, loser = g => g.scoreA > g.scoreB ? g.b : g.a;
-    const close = best(decided, margin, true);
-    if (close) { const g = close.items[0]; add(winner(g), `Closest game: <b>${winner(g)}</b> beat <b>${loser(g)}</b> by ${fmt(margin(g))} in Week ${g.week}.`); }
-    const blow = best(decided, margin);
-    if (blow) { const g = blow.items[0]; add(winner(g), `Biggest blowout: <b>${winner(g)}</b> over <b>${loser(g)}</b> by ${fmt(margin(g))} in Week ${g.week}.`); }
-
-    const losses = perHouse.filter(x => x.pts < x.oppPts), wins = perHouse.filter(x => x.pts > x.oppPts);
-    const heart = best(losses, x => x.pts);
-    if (heart) { const x = heart.items[0]; add(x.n, `Heartbreaker: <b>${x.n}</b> scored ${fmt(x.pts)} in Week ${x.week} and still lost to ${x.opp}.`); }
-    const lucky = best(wins, x => x.pts, true);
-    if (lucky) { const x = lucky.items[0]; add(x.n, `Lucky break: <b>${x.n}</b> won with just ${fmt(x.pts)} in Week ${x.week} against ${x.opp}.`); }
-
-    // Out of the playoffs, but among the top scorers
-    const byPts = rows.slice().sort((a, b) => (b.pts || 0) - (a.pts || 0));
-    const snub = rows.slice(PLAYOFF_TEAMS).find(r => byPts.indexOf(r) < PLAYOFF_TEAMS);
-    if (snub && rows.length > PLAYOFF_TEAMS) add(snub.team, `<b>${snub.team}</b> ranks #${byPts.indexOf(snub) + 1} in points but sits outside the playoff line at ${recordOf(snub)}.`);
-
     const through = regWeeks >= REG_SEASON_WEEKS ? 'Regular season' : `Through Week ${regWeeks}`;
     box.innerHTML = `
         <div class="section-heading"><h3>${cs.year} Season Leaders</h3><span>${through}</span></div>
         <div class="ov-leaders">${tiles}</div>
-        ${tidbits.length ? `<div class="section-heading"><h3>Around the Realm</h3><span>${cs.year} tidbits</span></div>
-        <ul class="tidbits card">${tidbits.join('')}</ul>` : ''}`;
+        <div id="ov-moves"></div>`;
+    renderOverviewMoves();
 }
 
 // ---------------------------------------------------------------------------
@@ -4420,4 +4386,229 @@ function renderSeasonHeadline(year) {
         ${houseAvatar(h.champ, 64)}
         <div><div class="sh-eyebrow">${year} Season &middot; Champion</div><h3 class="sh-title">${esc(h.title)}</h3></div>
     </div>`;
+}
+
+// ---------------------------------------------------------------------------
+// Transactions: trades, waiver claims (with FAAB bids), free-agent moves and
+// failed claims, from Sleeper. Used by the Transactions and Trade Tracker pages
+// and the Overview. Player names come from data/players.js (SLEEPER_PLAYERS).
+// ---------------------------------------------------------------------------
+let leagueTxPromise = null, leagueTxFor = null;
+
+function playerInfo(id) {
+    const p = typeof SLEEPER_PLAYERS === 'object' && SLEEPER_PLAYERS[id];
+    if (p) return { name: p[0], pos: p[1], team: p[2] };
+    return { name: /^[A-Z]{2,3}$/.test(id) ? `${id} Defense` : `Player #${id}`, pos: /^[A-Z]{2,3}$/.test(id) ? 'DEF' : '', team: '' };
+}
+function playerLabel(id, withTeam = true) {
+    const p = playerInfo(id);
+    const meta = [p.pos, withTeam && p.pos !== 'DEF' ? p.team : ''].filter(Boolean).join(' &middot; ');
+    return `<span class="tx-player">${p.name}${meta ? ` <small>${meta}</small>` : ''}</span>`;
+}
+
+// Points a player scored in the starting lineup for a roster, from one week through another.
+function starterPoints(pid, rosterId, fromWeek, toWeek) {
+    const weeks = liveWeekMatchups && liveWeekMatchups.weeks || [];
+    let pts = 0, games = 0;
+    for (let w = fromWeek; w <= toWeek; w++) {
+        const m = (weeks[w - 1] || []).find(x => x && String(x.roster_id) === String(rosterId));
+        if (!m || !(m.starters || []).includes(pid)) continue;
+        pts += Number((m.players_points || {})[pid]) || 0;
+        games++;
+    }
+    return { pts, games };
+}
+
+function getLeagueTransactions() {
+    const leagueId = realmData.sleeperLeagueId;
+    if (!leagueId || !liveWeekMatchups) return Promise.resolve(null);
+    if (leagueTxPromise && leagueTxFor === leagueId) return leagueTxPromise;
+    leagueTxFor = leagueId;
+    leagueTxPromise = Promise.all([
+        Promise.all(Array.from({ length: FINAL_WEEK + 1 }, (_, i) =>
+            sleeperFetchOnce(`tx:${leagueId}:${i + 1}`, `https://api.sleeper.app/v1/league/${leagueId}/transactions/${i + 1}`, []))),
+        sleeperFetchOnce(`league:${leagueId}`, `https://api.sleeper.app/v1/league/${leagueId}`, null),
+        sleeperFetchOnce(`rosters:${leagueId}`, `https://api.sleeper.app/v1/league/${leagueId}/rosters`, [])
+    ]).then(([byWeek, league, rosters]) => buildLeagueTransactions(byWeek.flat(), league, rosters))
+      .catch(() => { leagueTxPromise = null; return null; });
+    return leagueTxPromise;
+}
+
+function buildLeagueTransactions(raw, league, rosters) {
+    const rh = (liveWeekMatchups && liveWeekMatchups.rosterHouse) || {};
+    const house = rid => rh[rid] || rh[String(rid)] || `Roster ${rid}`;
+    const done = getLiveCompletedWeek(realmData.currentSeason) || 0;
+    const list = (raw || []).filter(t => t && t.type).map(t => ({
+        id: t.transaction_id, type: t.type, status: t.status, week: Number(t.leg) || 0,
+        time: Number(t.status_updated || t.created) || 0,
+        rosters: (t.roster_ids || []).map(String),
+        adds: Object.entries(t.adds || {}).map(([pid, rid]) => ({ pid, rid: String(rid) })),
+        drops: Object.entries(t.drops || {}).map(([pid, rid]) => ({ pid, rid: String(rid) })),
+        bid: t.settings && t.settings.waiver_bid !== undefined ? Number(t.settings.waiver_bid) : null,
+        notes: t.metadata && t.metadata.notes || '',
+        picks: t.draft_picks || [], faab: t.waiver_budget || []
+    })).sort((a, b) => b.time - a.time);
+    const done_ = list.filter(t => t.status === 'complete');
+
+    // A commissioner move that sends a trade's players straight back reverses it
+    const key = arr => arr.map(x => x.pid + '>' + x.rid).sort().join(',');
+    done_.filter(t => t.type === 'trade').forEach(tr => {
+        const back = done_.find(c => c.type === 'commissioner' && c.week >= tr.week && c.time >= tr.time && !c.reversal && key(c.adds) === key(tr.drops) && c.adds.length);
+        if (back) { tr.reversed = true; back.reversal = tr; }
+    });
+
+    // Failed claims: who got the player instead
+    list.filter(t => t.type === 'waiver' && t.status === 'failed').forEach(f => {
+        const pid = f.adds[0] && f.adds[0].pid;
+        const win = done_.find(w => w.type === 'waiver' && w.week === f.week && w.adds.some(a => a.pid === pid));
+        if (win) f.lostTo = { house: house(win.rosters[0]), bid: win.bid };
+    });
+
+    // How long a player stayed: until the house next dropped him (or traded him away)
+    const keptUntil = (pid, rid, t) => {
+        const later = done_.filter(x => x.time > t.time && x.drops.some(d => d.pid === pid && d.rid === rid) && !(x.reversal || x.reversed));
+        const next = later.reduce((m, x) => (!m || x.time < m.time ? x : m), null);
+        return next ? Math.min(done, next.week - (next.week > t.week ? 1 : 0)) : done;
+    };
+    const valueOf = (pid, rid, t) => starterPoints(pid, rid, t.week || 1, keptUntil(pid, rid, t));
+
+    // Pickups (waiver wins and free agents) with what they scored for their new house
+    const pickups = done_.filter(t => t.type === 'waiver' || t.type === 'free_agent').flatMap(t =>
+        t.adds.map(a => ({ t, pid: a.pid, house: house(a.rid), ...valueOf(a.pid, a.rid, t) })));
+
+    // Trades: each side's haul and its points since
+    const trades = done_.filter(t => t.type === 'trade').map(t => {
+        const sides = t.rosters.map(rid => {
+            const got = t.adds.filter(a => a.rid === rid).map(a => ({ pid: a.pid, ...(t.reversed ? { pts: 0, games: 0 } : valueOf(a.pid, rid, t)) }));
+            const picks = t.picks.filter(p => String(p.owner_id) === rid);
+            const faabIn = t.faab.filter(x => String(x.receiver) === rid).reduce((s, x) => s + Number(x.amount || 0), 0);
+            return { rid, house: house(rid), got, picks, faabIn, pts: got.reduce((s, g) => s + g.pts, 0) };
+        });
+        return { t, sides };
+    });
+
+    // FAAB: Sleeper's own totals (what the Sleeper app shows)
+    const budget = Number(league && league.settings && league.settings.waiver_budget) || 0;
+    const wins = done_.filter(t => t.type === 'waiver');
+    const faab = (rosters || []).map(r => {
+        const rid = String(r.roster_id);
+        const mine = wins.filter(w => w.rosters[0] === rid);
+        const used = Number(r.settings && r.settings.waiver_budget_used) || 0;
+        return { house: house(rid), used, left: Math.max(0, budget - used), claims: mine.length,
+                 top: mine.reduce((m, w) => (w.bid || 0) > (m ? m.bid || 0 : -1) ? w : m, null) };
+    }).sort((a, b) => b.used - a.used || a.house.localeCompare(b.house));
+
+    return { list, house, pickups, trades, faab, budget, isFaab: Number(league && league.settings && league.settings.waiver_type) === 2 };
+}
+
+// ---- Overview: best pickup tile, recent moves, FAAB leaderboard
+function renderOverviewMoves() {
+    const box = document.getElementById('ov-moves');
+    if (!box) return;
+    getLeagueTransactions().then(tx => {
+        if (!tx || !document.getElementById('ov-moves')) return;
+        const cs = realmData.currentSeason;
+        const best = tx.pickups.filter(p => p.pts > 0).sort((a, b) => b.pts - a.pts)[0];
+        const leaders = document.querySelector('#overview-extras .ov-leaders');
+        if (best && leaders && !leaders.querySelector('.leader-pickup')) {
+            const how = best.t.type === 'waiver' ? `Waivers${best.t.bid ? `, $${best.t.bid}` : ''}` : 'Free agent';
+            leaders.insertAdjacentHTML('beforeend', `
+                <div class="leader leader-pickup">${houseAvatar(best.house)}<div><div class="lb">Best pickup</div><div class="nm">${playerInfo(best.pid).name}</div><div class="sub">${best.house} &middot; ${how}, Wk ${best.t.week}</div></div><span class="v">${best.pts.toFixed(1)}</span></div>`);
+        }
+
+        const waivers = tx.list.filter(t => t.type === 'waiver' && t.status === 'complete').slice(0, 5);
+        const trades = tx.trades.slice(0, 5);
+        const waiverRow = t => `<li class="mv">${houseAvatar(tx.house(t.rosters[0]), 26)}<div class="mv-b"><div class="mv-h"><b>${tx.house(t.rosters[0])}</b><span>Wk ${t.week}</span></div>
+            ${t.adds.map(a => `<div class="tx-add">+ ${playerLabel(a.pid)}</div>`).join('')}${t.drops.map(d => `<div class="tx-drop">&minus; ${playerLabel(d.pid)}</div>`).join('')}</div>
+            ${t.bid !== null ? `<span class="mv-bid">$${t.bid}</span>` : ''}</li>`;
+        const tradeRow = ({ t, sides }) => `<li class="mv mv-trade">${sides.map(s => houseAvatar(s.house, 26)).join('')}<div class="mv-b"><div class="mv-h"><b>${sides.map(s => s.house).join(' &harr; ')}</b><span>Wk ${t.week}${t.reversed ? ' &middot; reversed' : ''}</span></div>
+            ${sides.map(s => `<div class="tx-sub">${s.house} gets ${s.got.map(g => playerInfo(g.pid).name).concat(s.faabIn ? [`$${s.faabIn} FAAB`] : []).join(', ') || 'nothing'}</div>`).join('')}</div></li>`;
+        const faabRows = tx.faab.map(f => `<div class="fb-row">${houseAvatar(f.house, 26)}<span class="fb-nm">${f.house}</span>
+            <span class="fb-bar"><i style="width:${tx.budget ? Math.min(100, 100 * f.used / tx.budget) : 0}%"></i></span>
+            <span class="fb-n"><b>$${f.used}</b><small>spent</small></span><span class="fb-n"><b>$${f.left}</b><small>left</small></span>
+            <span class="fb-n"><b>${f.claims}</b><small>won</small></span><span class="fb-n fb-top"><b>${f.top ? '$' + f.top.bid : '&ndash;'}</b><small>${f.top ? playerInfo(f.top.adds[0].pid).name : 'top bid'}</small></span></div>`).join('');
+
+        box.innerHTML = `
+            <div class="section-heading"><h3>Recent Moves</h3><span>${cs ? cs.year : ''} waivers and trades</span></div>
+            <div class="ov-moves-grid">
+                <div class="card"><div class="card-h"><h3>Latest waiver wins</h3><a href="#/transactions" onclick="switchPage('transactions'); return false;">All transactions &rarr;</a></div>
+                    ${waivers.length ? `<ul class="mv-list">${waivers.map(waiverRow).join('')}</ul>` : '<p class="tx-empty">No waiver claims yet.</p>'}</div>
+                <div class="card"><div class="card-h"><h3>Latest trades</h3><a href="#/trade-tracker" onclick="switchPage('trade-tracker'); return false;">Trade tracker &rarr;</a></div>
+                    ${trades.length ? `<ul class="mv-list">${trades.map(tradeRow).join('')}</ul>` : '<p class="tx-empty">No trades yet.</p>'}</div>
+            </div>
+            ${tx.isFaab && tx.budget ? `<div class="section-heading"><h3>FAAB Leaderboard</h3><span>$${tx.budget} budget &middot; most spent first</span></div>
+            <div class="card faab-board">${faabRows}</div>` : ''}`;
+    });
+}
+
+// ---- Transactions page
+let txFilter = 'all';
+function setTxFilter(f) { txFilter = f; renderTransactionsPage(); }
+function renderTransactionsPage() {
+    const box = document.getElementById('transactions-content');
+    if (!box) return;
+    if (!realmData.sleeperLeagueId) { box.innerHTML = '<p class="tx-empty">Transactions appear once the season is on Sleeper.</p>'; return; }
+    if (!liveWeekMatchups) { box.innerHTML = '<p class="tx-empty">Loading transactions…</p>'; updateCurrentSeasonFromSleeper().then(() => renderTransactionsPage()); return; }
+    getLeagueTransactions().then(tx => {
+        if (!tx) { box.innerHTML = `<p class="tx-empty">Couldn't reach Sleeper. Try again in a moment.</p>`; return; }
+        const kinds = [['all', 'All'], ['trade', 'Trades'], ['waiver', 'Waiver wins'], ['free_agent', 'Free agents'], ['failed', 'Failed claims'], ['commissioner', 'Commissioner']];
+        const fits = (t, k) => (t.status === 'complete' || t.status === 'failed') && !t.reversal && (
+            k === 'all' ? true
+            : k === 'failed' ? t.type === 'waiver' && t.status === 'failed'
+            : k === 'commissioner' ? t.type === 'commissioner'
+            : t.type === k && t.status === 'complete');
+        const shown = tx.list.filter(t => fits(t, txFilter));
+        const count = k => tx.list.filter(t => fits(t, k)).length;
+        const tag = t => t.type === 'trade' ? '<span class="tx-tag trade">Trade</span>'
+            : t.type === 'waiver' ? (t.status === 'failed' ? '<span class="tx-tag fail">Failed claim</span>' : '<span class="tx-tag waiver">Waiver</span>')
+            : t.type === 'free_agent' ? '<span class="tx-tag fa">Free agent</span>' : '<span class="tx-tag comm">Commissioner</span>';
+        const date = t => t.time ? new Date(t.time).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
+        const row = t => {
+            if (t.type === 'trade') {
+                return `<div class="tx-row">${tag(t)}<div class="tx-body"><div class="tx-houses">${t.rosters.map(r => `${houseAvatar(tx.house(r), 22)}<b>${tx.house(r)}</b>`).join('<span class="tx-x">&harr;</span>')}</div>
+                    ${t.rosters.map(r => { const got = t.adds.filter(a => a.rid === r); const fa = t.faab.filter(x => String(x.receiver) === r).reduce((s, x) => s + Number(x.amount || 0), 0);
+                        return `<div class="tx-side"><span>${tx.house(r)} gets</span>${got.map(a => `<div class="tx-add">+ ${playerLabel(a.pid)}</div>`).join('')}${fa ? `<div class="tx-add">+ $${fa} FAAB</div>` : ''}${!got.length && !fa ? '<div class="tx-sub">Nothing</div>' : ''}</div>`; }).join('')}
+                    ${t.reversed ? '<div class="tx-note">Reversed by the commissioner</div>' : ''}
+                    <a class="tx-link" href="#/trade-tracker" onclick="switchPage('trade-tracker'); return false;">See who won it &rarr;</a></div><span class="tx-when">${date(t)}</span></div>`;
+            }
+            const h = tx.house(t.rosters[0]);
+            const note = t.status === 'failed' ? (t.lostTo ? `Bid $${t.bid} &middot; lost to <b>${t.lostTo.house}</b>${t.lostTo.bid !== null ? ` ($${t.lostTo.bid})` : ''}` : `Bid $${t.bid}${t.notes ? ` &middot; ${t.notes}` : ''}`) : '';
+            return `<div class="tx-row${t.status === 'failed' ? ' failed' : ''}">${tag(t)}<div class="tx-body"><div class="tx-houses">${houseAvatar(h, 22)}<b>${h}</b></div>
+                ${t.adds.map(a => `<div class="tx-add">+ ${playerLabel(a.pid)}</div>`).join('')}${t.status !== 'failed' ? t.drops.map(d => `<div class="tx-drop">&minus; ${playerLabel(d.pid)}</div>`).join('') : ''}
+                ${note ? `<div class="tx-note">${note}</div>` : ''}</div>
+                <span class="tx-when">${t.bid !== null && t.status !== 'failed' ? `<b class="tx-bid">$${t.bid}</b>` : ''}${date(t)}</span></div>`;
+        };
+        const weeks = [...new Set(shown.map(t => t.week))].sort((a, b) => b - a);
+        box.innerHTML = `<div class="tx-filters">${kinds.map(([k, l]) => `<button class="tx-chip${txFilter === k ? ' active' : ''}" onclick="setTxFilter('${k}')">${l} <small>${count(k)}</small></button>`).join('')}</div>
+            ${weeks.length ? weeks.map(w => `<div class="tx-week"><div class="tx-week-h">Week ${w}</div>${shown.filter(t => t.week === w).map(row).join('')}</div>`).join('') : '<p class="tx-empty">Nothing here yet.</p>'}`;
+    });
+}
+
+// ---- Trade tracker page
+function renderTradeTracker() {
+    const box = document.getElementById('trade-tracker-content');
+    if (!box) return;
+    if (!realmData.sleeperLeagueId) { box.innerHTML = '<p class="tx-empty">Trades appear once the season is on Sleeper.</p>'; return; }
+    if (!liveWeekMatchups) { box.innerHTML = '<p class="tx-empty">Loading trades…</p>'; updateCurrentSeasonFromSleeper().then(() => renderTradeTracker()); return; }
+    getLeagueTransactions().then(tx => {
+        if (!tx) { box.innerHTML = `<p class="tx-empty">Couldn't reach Sleeper. Try again in a moment.</p>`; return; }
+        if (!tx.trades.length) { box.innerHTML = '<p class="tx-empty">No trades yet this season.</p>'; return; }
+        box.innerHTML = tx.trades.map(({ t, sides }) => {
+            const ranked = sides.slice().sort((a, b) => b.pts - a.pts);
+            const lead = !t.reversed && ranked.length > 1 && ranked[0].pts > ranked[1].pts ? ranked[0] : null;
+            const verdict = t.reversed ? 'Reversed by the commissioner: the players went back, so it doesn\u2019t count.'
+                : lead ? `<b>${lead.house}</b> is winning this trade by ${(ranked[0].pts - ranked[1].pts).toFixed(1)} points.`
+                : 'Dead even so far.';
+            return `<div class="card tt-card${t.reversed ? ' reversed' : ''}">
+                <div class="card-h"><h3>Week ${t.week} trade</h3><span class="tt-date">${t.time ? new Date(t.time).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : ''}</span></div>
+                <div class="tt-sides">${sides.map(s => `<div class="tt-side${lead && lead === s ? ' win' : ''}">
+                    <div class="tt-h">${houseAvatar(s.house, 34)}<div><b>${s.house}</b><small>received</small></div>${t.reversed ? '' : `<span class="tt-pts">${s.pts.toFixed(1)}<small>pts</small></span>`}</div>
+                    ${s.got.map(g => `<div class="tt-p">${playerLabel(g.pid)}${t.reversed ? '' : `<span>${g.pts.toFixed(1)} <small>${g.games} start${g.games === 1 ? '' : 's'}</small></span>`}</div>`).join('')}
+                    ${s.faabIn ? `<div class="tt-p"><span class="tx-player">$${s.faabIn} FAAB</span><span></span></div>` : ''}
+                    ${s.picks.map(p => `<div class="tt-p"><span class="tx-player">${p.season} round ${p.round} pick</span><span></span></div>`).join('')}
+                </div>`).join('')}</div>
+                <p class="tt-verdict">${verdict}</p>
+            </div>`;
+        }).join('') + `<p class="dr-note">Points are what each player scored in the receiving house's starting lineup after the trade, until they were dropped or traded away.</p>`;
+    });
 }

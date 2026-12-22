@@ -1,0 +1,41 @@
+# Once a day, refresh data/players.js (player names, positions and teams from Sleeper),
+# used by the Transactions and Trade Tracker pages. It can also be run any time from the
+# repository's Actions tab ("Run workflow").
+name: Update player list
+
+on:
+  schedule:
+    - cron: '41 9 * * *'   # every day, 09:41 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write   # to commit data/players.js
+  pages: write      # to ask GitHub Pages to publish the new commit
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Download the player list
+        run: node scripts/update-players.js data/players.js
+
+      - name: Commit and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet -- data/players.js; then
+            echo "No changes."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/players.js
+          git commit -m "Update player list from Sleeper"
+          git push
+          gh api -X POST "repos/${{ github.repository }}/pages/builds" || echo "Pages will publish on its next build."
