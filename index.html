@@ -17,7 +17,7 @@
     <div id="scoreboard" class="sb" hidden></div>
 
     <header>
-        <div class="header-content" onclick="switchPage('landing')">
+        <div class="header-content">
             <img src="GOT_pic.png" class="header-logo" alt="Game of Throws Emblem">
             <div class="header-text">
                 <h1>Game of Throws</h1>
@@ -27,8 +27,8 @@
     </header>
 
     <nav>
-        <!-- Far Left: Maester's Gazette -->
-        <button class="nav-btn" onclick="switchPage('maesters-gazette')">Announcements</button>
+        <button class="nav-btn" onclick="switchPage('rules')">Rules</button>
+        <button class="nav-btn" onclick="switchPage('landing')">Overview</button>
 
         <!-- Nested Teams Dropdown -->
         <div class="dropdown">
@@ -73,6 +73,19 @@
         <section id="landing" class="page active">
             <!-- Game of the Week, standings and leaders (filled in from Sleeper) -->
             <div id="home-dash" class="dash" hidden></div>
+            <!-- This season's leaders and tidbits (filled in from Sleeper) -->
+            <div id="overview-extras"></div>
+
+            <!-- Automatic weekly recaps -->
+            <div class="section-heading">
+                <h3>The Maester's Gazette</h3>
+                <span>Weekly recaps</span>
+            </div>
+            <div id="gazette-recaps"></div>
+        </section>
+
+        <!-- RULES PAGE: commandments and bylaws -->
+        <section id="rules" class="page">
             <div class="hero">
                 <span class="eyebrow">Est. 2019 &middot; 12 Houses &middot; PPR Re-Draft</span>
                 <h2 class="hero-title">A Winner is Coming</h2>
@@ -176,14 +189,6 @@
             </div>
         </section>
 
-        <!-- MAESTER'S GAZETTE PAGE: automatic weekly recaps -->
-        <section id="maesters-gazette" class="page">
-            <div class="page-header">
-                <h2>The Maester's Gazette</h2>
-            </div>
-
-            <div id="gazette-recaps"></div>
-        </section>
 
 <!-- H2H PAGE -->
         <section id="h2h" class="page">
@@ -359,7 +364,7 @@
             <div class="page-header">
                 <h2>House Profiles</h2>
                 <div class="action-btn-group">
-                    <select id="profile-house-select" class="ui-select" onchange="renderTeamProfile()"></select>
+                    <select id="profile-house-select" class="ui-select" onchange="history.replaceState(null, '', '#/team-profiles/' + encodeURIComponent(this.value.toLowerCase())); renderTeamProfile()"></select>
                 </div>
             </div>
 
@@ -492,6 +497,7 @@
     <script src="data/2024.js"></script>
     <script src="data/2025.js"></script>
     <script src="data/realm.js"></script>
+    <script src="data/headlines.js"></script>
     <script src="js/app.js"></script>
 </body>
 </html>

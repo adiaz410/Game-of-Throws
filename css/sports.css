@@ -103,3 +103,82 @@ button.mini:hover{border-color:rgba(240,196,92,.35)}
 /* ...and a round logo on Home, Current Season (incl. Record Book) and Past Seasons */
 :is(#landing,#current-season,#record-book-page,[id^="past-season-"]) .house-av{display:inline-flex;align-items:center;justify-content:center;order:-1;width:24px;height:24px;flex:none;border-radius:50%;border:2px solid var(--av-ring);background:var(--av-bg);overflow:hidden;vertical-align:middle}
 :is(#landing,#current-season,#record-book-page,[id^="past-season-"]) .house-av .name-banner-icon{width:auto;height:86%;filter:drop-shadow(.6px 0 0 #fff) drop-shadow(-.6px 0 0 #fff) drop-shadow(0 .6px 0 #fff) drop-shadow(0 -.6px 0 #fff)}
+
+/* Header is a title only (no link) */
+.header-content{cursor:default!important}
+.header-content:hover h1{filter:none!important}
+
+/* Overview: season leaders and tidbits */
+.ov-leaders{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:.75rem;margin-bottom:2.5rem}
+.leader .sub{font-size:.72rem;color:#8b8f9c;font-weight:500;margin-top:.1rem}
+.leader .nm{line-height:1.25}
+.tidbits{list-style:none;margin:0 0 2.5rem;padding:.4rem 1.3rem}
+.tidbits li{display:flex;align-items:center;gap:.8rem;padding:.75rem 0;border-bottom:1px solid rgba(255,255,255,.05);font-size:.92rem;color:#c9cbd3;line-height:1.4}
+.tidbits li:last-child{border-bottom:none}
+.tidbits b{color:#fff;font-weight:700}
+
+/* Houses Directory and Prestige Rankings: houses open their profile */
+#teams-body .house-link,#rankings-body .house-link,#teams-body .name-with-banner,#rankings-body .name-with-banner{cursor:pointer}
+#teams-body .house-link:hover strong,#rankings-body .house-link:hover strong,#teams-body .name-with-banner:hover{color:#f0c45c}
+
+/* Round logos: thicker ring in the house's second colour */
+.av,:is(#landing,#current-season,#record-book-page,[id^="past-season-"]) .house-av{border-width:3px!important}
+.sb-game .av{border-width:2.5px!important}
+.leader .av{border-width:3.5px!important}
+.mu-team .av{border-width:5px!important}
+.gazette-empty{background:#131316;border:1px solid rgba(255,255,255,.07);border-radius:16px;padding:1.2rem 1.3rem;color:#8b8f9c;font-style:italic;margin-bottom:2.5rem}
+
+/* Record Book: grouped rows, one line per record holder, value on the right */
+.record-book-table{table-layout:fixed;width:100%}
+.record-book-table .rb-col-label{width:18%}
+.record-book-table td{vertical-align:middle!important;padding:.7rem 1rem!important}
+.record-book-table th{padding:.75rem 1rem!important}
+.record-book-table td+td{border-left:1px solid rgba(255,255,255,.05)}
+.record-book-table .rb-label-cell{font-weight:600;color:#d7d8de}
+.record-book-table tr.rb-group td{background:#18181c!important;font-family:'Barlow Condensed',sans-serif!important;font-weight:800;font-size:.95rem!important;letter-spacing:.06em;text-transform:uppercase;color:#f0c45c!important;padding:.55rem 1rem!important;border-left:none}
+.rb-cell{display:flex;align-items:center;justify-content:space-between;gap:1rem}
+.rb-who{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .9rem;min-width:0;font-size:.9rem}
+.rb-name{display:inline-flex;align-items:center;gap:.4rem;white-space:nowrap;color:#fff;font-weight:600}
+.rb-wk{font-size:.72rem;font-weight:600;color:#8b8f9c;background:#1f1f24;border-radius:5px;padding:.1rem .35rem}
+.rb-note{flex-basis:100%;font-size:.7rem;color:#8b8f9c;letter-spacing:.02em}
+.rb-val{flex:none;font-family:'Barlow Condensed',sans-serif!important;font-weight:700;font-size:1.3rem;color:#f0c45c;font-variant-numeric:tabular-nums;white-space:nowrap}
+.rb-val small{font-family:'Inter',sans-serif;font-size:.68rem;font-weight:600;color:#8b8f9c;margin-left:.25rem}
+@media (max-width:760px){
+  .record-book-table{table-layout:auto}
+  .record-book-table tr.rb-group{display:block}
+  .record-book-table tr.rb-group td{display:block}
+  .record-book-table td+td{border-left:none}
+  .record-book-table .rb-label-cell{border-bottom:none!important;padding-bottom:.1rem!important;color:#8b8f9c;font-size:.75rem!important;text-transform:uppercase;letter-spacing:.06em}
+  .rb-cell{flex-direction:column;align-items:flex-start;gap:.15rem}
+  .rb-val{font-size:1.1rem}
+}
+@media (max-width:600px){
+  .record-book-table tr:not(.rb-group) td:nth-child(2)::before,.record-book-table tr:not(.rb-group) td:nth-child(3)::before{display:block;font-size:.6rem;font-weight:700;letter-spacing:.1em;color:#6c6f7a;margin-bottom:.15rem}
+  .record-book-table tr:not(.rb-group) td:nth-child(2)::before{content:'MOST'}
+  .record-book-table tr:not(.rb-group) td:nth-child(3)::before{content:'LEAST'}
+}
+
+/* H2H Grid Matrix: compact, fits the page without sideways scrolling */
+.matrix-table{table-layout:fixed;width:100%;font-size:.8rem!important}
+.matrix-table th,.matrix-table td{padding:.4rem .15rem!important;font-size:.8rem!important;line-height:1.1}
+.matrix-table thead th:first-child,.matrix-table tbody th{width:118px}
+.matrix-table .name-banner-icon{width:15px!important;height:21px!important}
+.matrix-table thead th{vertical-align:bottom;font-size:.6rem!important;letter-spacing:.04em!important}
+.matrix-table thead th .name-with-banner{flex-direction:column-reverse;gap:4px}
+.matrix-table thead th:first-child{font-size:.58rem!important;text-align:left;padding-left:.75rem!important}
+.matrix-table tbody th{text-align:left!important;padding-left:.75rem!important;font-size:.72rem!important;letter-spacing:.04em}
+.matrix-table tbody th .name-with-banner{gap:6px}
+.matrix-table td{font-variant-numeric:tabular-nums;font-weight:700}
+.matrix-table td.matrix-cell-win{background:rgba(95,209,139,.06)}
+.matrix-table td.matrix-cell-loss{background:rgba(255,107,107,.06)}
+.matrix-table td.matrix-cell-tie{font-weight:500}
+@media (max-width:760px){.matrix-table{table-layout:auto;width:auto}.matrix-table th,.matrix-table td{padding:.35rem .4rem!important;min-width:38px}}
+
+/* Season headline (top of each finished season's page) */
+.season-headline{display:flex;align-items:center;gap:1.3rem;background:radial-gradient(700px 200px at 0% 0%,rgba(240,196,92,.16),transparent 70%),#131316;border:1px solid rgba(240,196,92,.28);border-radius:16px;padding:1.3rem 1.5rem;margin:0 0 2rem}
+.season-headline .av{border-width:4px!important}
+.sh-eyebrow{font-size:.68rem;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:#f0c45c;margin-bottom:.25rem}
+.season-headline .sh-title{font-family:'Barlow Condensed',sans-serif!important;font-weight:800!important;font-size:2rem!important;line-height:1.05;text-transform:none!important;letter-spacing:.005em!important;color:#fff!important;margin:0 0 .45rem!important}
+.sh-deck{margin:0;color:#b9bcc6;font-size:.95rem;line-height:1.5}
+.sh-deck b{color:#fff}
+@media (max-width:760px){.season-headline{align-items:flex-start;padding:1rem;gap:.9rem}.season-headline .av{width:44px!important;height:44px!important}.season-headline .sh-title{font-size:1.45rem!important}.sh-deck{font-size:.85rem}}
