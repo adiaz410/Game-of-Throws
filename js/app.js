@@ -4363,7 +4363,8 @@ function getSeasonHeadlines() {
         let pick = cands.find(([k, ok]) => ok && !used.has(k));
         if (!pick) pick = [null, true, `${c} Beats ${r} for the Iron Throne`];
         if (pick[0]) used.add(pick[0]);
-        map[year] = { title: pick[2], champ: c };
+        const own = typeof SEASON_HEADLINES === 'object' && SEASON_HEADLINES[year];
+        map[year] = { title: own && String(own).trim() ? String(own).trim() : pick[2], champ: c };
         finals.push({ year, champ: c, runner: r });
     });
     seasonHeadlineCache = { sig, map };
@@ -4373,8 +4374,9 @@ function getSeasonHeadlines() {
 function renderSeasonHeadline(year) {
     const h = getSeasonHeadlines()[String(year)];
     if (!h) return '';
+    const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
     return `<div class="season-headline">
         ${houseAvatar(h.champ, 64)}
-        <div><div class="sh-eyebrow">${year} Season &middot; Champion</div><h3 class="sh-title">${h.title}</h3></div>
+        <div><div class="sh-eyebrow">${year} Season &middot; Champion</div><h3 class="sh-title">${esc(h.title)}</h3></div>
     </div>`;
 }
