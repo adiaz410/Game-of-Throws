@@ -216,3 +216,74 @@ button.mini:hover{border-color:rgba(240,196,92,.35)}
 .rw-meta{display:flex;justify-content:space-between;gap:1rem;margin-top:.45rem;font-size:.78rem;color:#8b8f9c}
 .rw-meta span:first-child{color:#d6d8de;font-weight:600}
 @media (max-width:760px){.rw-game{gap:.4rem}.rw-t{font-size:.85rem;gap:.35rem}.rw-s{font-size:1.15rem;gap:.4rem}.rw-meta{flex-direction:column;gap:.15rem;text-align:center}}
+
+/* Recent moves, FAAB leaderboard (Overview): side by side */
+.ov-moves-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:1.25rem;margin:0 0 2.5rem;align-items:start}
+.seg{display:inline-flex;background:#0d0d10;border:1px solid rgba(255,255,255,.1);border-radius:999px;padding:3px}
+.seg button{background:none;border:0;border-radius:999px;padding:.4rem .85rem;font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:.95rem;letter-spacing:.06em;text-transform:uppercase;color:#8b8f9c;cursor:pointer}
+.seg button.active{background:linear-gradient(135deg,#f3d27e,#c9953f);color:#111}
+.mv-list{list-style:none;margin:0;padding:0}
+.mv{display:flex;align-items:flex-start;gap:.65rem;padding:.55rem 0;border-top:1px solid rgba(255,255,255,.07)}
+.mv:first-child{border-top:none;padding-top:.1rem}
+.mv-trade .av+.av{margin-left:-14px}
+.mv-b{flex:1;min-width:0}
+.mv-h{display:flex;justify-content:space-between;gap:.5rem}
+.mv-h b{color:#fff}.mv-h span{font-size:.72rem;color:#8b8f9c;white-space:nowrap}
+.mv-bid{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:1.25rem;color:#f0c45c}
+.tx-add{color:#5fd18b;font-size:.85rem}.tx-drop{color:#ff6b6b;font-size:.85rem}
+.tx-add .tx-player,.tx-drop .tx-player{color:#e8e9ed}
+.tx-player small{color:#8b8f9c;font-size:.72rem;font-weight:600}
+.tx-sub{font-size:.82rem;color:#b9bcc6}
+.tx-empty{color:#8b8f9c;margin:.5rem 0}
+.faab-board .card-h{margin-bottom:.35rem!important}
+.fb-head{display:flex;gap:0;font-size:.62rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:#8b8f9c}
+.fb-head span{width:46px;text-align:right}
+.fb-row{display:grid;grid-template-columns:22px 70px minmax(40px,1fr) 46px 46px;align-items:center;gap:.55rem;padding:.28rem 0;cursor:default}
+.fb-nm{font-weight:700;color:#fff;font-size:.85rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fb-bar{height:6px;border-radius:6px;background:rgba(255,255,255,.08);overflow:hidden}
+.fb-bar i{display:block;height:100%;background:linear-gradient(90deg,#c9953f,#f3d27e);border-radius:6px}
+.fb-n{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:1.05rem;color:#fff;text-align:right}
+.fb-left{color:#f0c45c}
+.fb-foot{margin:.5rem 0 0;font-size:.72rem;color:#8b8f9c}
+@media (max-width:900px){.ov-moves-grid{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:760px){.moves-card .card-h{flex-wrap:wrap;gap:.5rem}.seg button{font-size:.82rem;padding:.35rem .65rem}}
+
+/* Transactions page */
+.tx-filters{display:flex;flex-wrap:wrap;gap:.5rem;margin:0 0 1.5rem}
+.tx-chip{background:#17171b;border:1px solid rgba(255,255,255,.12);color:#b9bcc6;border-radius:999px;padding:.45rem .9rem;font-family:inherit;font-weight:700;font-size:.85rem;cursor:pointer}
+.tx-chip small{color:#8b8f9c;margin-left:.2rem}
+.tx-chip.active{background:linear-gradient(135deg,#f3d27e,#c9953f);color:#111;border-color:transparent}.tx-chip.active small{color:#3a2c10}
+.tx-week{margin-bottom:1.75rem}
+.tx-week-h{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:1.1rem;letter-spacing:.08em;text-transform:uppercase;color:#f0c45c;margin-bottom:.5rem}
+.tx-row{display:grid;grid-template-columns:108px minmax(0,1fr) auto;gap:1rem;align-items:start;background:#131316;border:1px solid rgba(255,255,255,.07);border-radius:12px;padding:.85rem 1rem;margin-bottom:.5rem}
+.tx-row.failed{opacity:.8}
+.tx-tag{display:inline-block;font-size:.62rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase;border-radius:6px;padding:.3rem .5rem;text-align:center}
+.tx-tag.trade{background:rgba(240,196,92,.16);color:#f0c45c}
+.tx-tag.waiver{background:rgba(95,209,139,.14);color:#5fd18b}
+.tx-tag.fa{background:rgba(120,160,255,.14);color:#8fb0ff}
+.tx-tag.fail{background:rgba(255,107,107,.12);color:#ff8a8a}
+.tx-tag.comm{background:rgba(255,255,255,.08);color:#b9bcc6}
+.tx-houses{display:flex;align-items:center;flex-wrap:wrap;gap:.45rem;margin-bottom:.25rem}
+.tx-houses b{color:#fff}.tx-x{color:#8b8f9c;margin:0 .2rem}
+.tx-side{margin-top:.35rem}.tx-side>span{font-size:.72rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#8b8f9c}
+.tx-note{font-size:.8rem;color:#b9bcc6;margin-top:.3rem}.tx-note b{color:#fff}
+.tx-link{display:inline-block;margin-top:.4rem;font-size:.8rem;font-weight:700;color:#f0c45c!important;text-decoration:none}
+.tx-when{display:flex;flex-direction:column;align-items:flex-end;gap:.15rem;font-size:.75rem;color:#8b8f9c;white-space:nowrap}
+.tx-bid{font-family:'Barlow Condensed',sans-serif;font-size:1.35rem;color:#f0c45c}
+@media (max-width:760px){.tx-row{grid-template-columns:minmax(0,1fr) auto;gap:.4rem .75rem}.tx-row>.tx-tag{grid-column:1/-1;justify-self:start}}
+
+/* Trade tracker */
+.tt-card{margin-bottom:1.25rem}
+.tt-card.reversed{opacity:.75}
+.tt-date{font-size:.78rem;color:#8b8f9c}
+.tt-sides{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:1rem}
+.tt-side{background:#17171b;border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:.9rem 1rem}
+.tt-side.win{border-color:rgba(240,196,92,.6);box-shadow:inset 0 0 0 1px rgba(240,196,92,.25)}
+.tt-h{display:flex;align-items:center;gap:.6rem;margin-bottom:.6rem}
+.tt-h b{display:block;color:#fff;font-size:1.05rem}.tt-h small{color:#8b8f9c;font-size:.7rem;letter-spacing:.08em;text-transform:uppercase}
+.tt-pts{margin-left:auto;font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:1.7rem;color:#b9bcc6}
+.tt-side.win .tt-pts{color:#f0c45c}
+.tt-pts small{font-family:Inter,sans-serif;font-size:.6rem;color:#8b8f9c;margin-left:.2rem}
+.tt-p{display:flex;justify-content:space-between;gap:.75rem;padding:.4rem 0;border-top:1px solid rgba(255,255,255,.06);font-size:.9rem}
+.tt-p>span:last-child{font-weight:700;color:#e8e9ed;white-space:nowrap}.tt-p>span:last-child small{color:#8b8f9c;font-weight:500}
+.tt-verdict{margin:.9rem 0 0;color:#d6d8de}.tt-verdict b{color:#f0c45c}
