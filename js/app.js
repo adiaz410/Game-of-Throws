@@ -2334,7 +2334,7 @@ if (!details.isLocked) {
                 <div class="page-header">
                     <h2>${year} Season</h2>
                 </div>
-                ${renderSeasonHeadline(year, details)}
+                ${renderSeasonHeadline(year)}
                 <h3 style="font-family:'Cinzel',serif; color:var(--border-gold); margin-bottom:1rem;">Playoff Bracket</h3>
                 ${renderBracketRounds(qfHtml, semisHtml, champHtml, tpHtml)}
                 <h3 style="font-family:'Cinzel',serif; color:var(--border-gold); margin: 2rem 0 1rem 0;">Season Standings</h3>
@@ -2495,7 +2495,7 @@ function renderCurrentSeasonDisplay() {
     // Once the championship is final, the season gets its headline
     const liveHistory = getLiveSeasonHistory();
     document.getElementById('current-season-display').innerHTML = `
-        ${liveHistory && liveHistory.championship ? renderSeasonHeadline(seasonYear, liveHistory) : ''}
+        ${liveHistory && liveHistory.championship ? renderSeasonHeadline(seasonYear) : ''}
         ${bracketDisplayHtml}
         <h3 style="font-family:'Cinzel',serif; color:var(--border-gold); margin: 2rem 0 1rem 0;">Season Standings</h3>
         <div class="table-container table-compact">
@@ -4246,66 +4246,135 @@ function renderOverviewExtras() {
 }
 
 // ---------------------------------------------------------------------------
-// Season headline: written automatically from the results once the
-// championship is final. Shown at the top of each season's page.
+// Season headlines: written automatically once a championship is final, from
+// the whole league history (rematches, title droughts, head-to-head records,
+// last year's finish, seeds). Seasons are written oldest first and no two use
+// the same kind of headline, so each one reads differently.
 // ---------------------------------------------------------------------------
-function buildSeasonHeadline(year, details) {
-    const g = details && details.championship;
-    if (!g || !g.t1 || !g.t2 || (g.winner !== 1 && g.winner !== 2)) return null;
-    const champ = g.winner === 2 ? g.t2 : g.t1, runner = g.winner === 2 ? g.t1 : g.t2;
-    const cs = Number(g.winner === 2 ? g.score2 : g.score1) || 0, rs = Number(g.winner === 2 ? g.score1 : g.score2) || 0;
-    const hasScores = cs + rs > 0;
-    const margin = hasScores ? cs - rs : 20; // no scores: skip the close-game / blowout headlines
-    const standings = details.standings || [];
-    const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
-    const seedOf = t => { const i = standings.findIndex(s => same(s.team, t)); return i < 0 ? null : i + 1; };
-    const seed = seedOf(champ), rSeed = seedOf(runner);
+const sameHouse = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
 
-    // Earlier champions, oldest first
-    const earlier = Object.keys(realmData.pastSeasonDetails || {})
-        .filter(y => parseInt(y) < parseInt(year)).sort((a, b) => parseInt(a) - parseInt(b))
-        .map(y => { const c = realmData.pastSeasonDetails[y].championship; return c && (c.winner === 1 || c.winner === 2) ? (c.winner === 2 ? c.t2 : c.t1) : null; });
-    const priorTitles = earlier.filter(c => same(c, champ)).length;
-    const repeat = earlier.length > 0 && same(earlier[earlier.length - 1], champ);
-    const ordinal = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] || 'th'));
-
-    let title;
-    if (!earlier.length) title = `${champ} Claims the Realm's First Crown`;
-    else if (repeat) title = `${champ} Defends the Iron Throne`;
-    else if (margin < 5) title = `${champ} Survives a Thriller for the Iron Throne`;
-    else if (margin >= 40) title = `${champ} Routs ${runner} to Seize the Iron Throne`;
-    else if (priorTitles === 0) {
-        const ledPoints = standings.length && same(standings.slice().sort((a, b) => (b.pts || 0) - (a.pts || 0))[0].team, champ);
-        if (seed === 1 && ledPoints) title = `${champ} Dominates Start to Finish for a First Crown`;
-        else if (rSeed === 1) title = `${champ} Topples Top Seed ${runner} for a First Crown`;
-        else if (seed && seed >= 4) title = `#${seed} Seed ${champ} Crashes the Throne for a First Crown`;
-        else if (seed === 1) title = `Top Seed ${champ} Finishes the Job for a First Crown`;
-        else title = `${champ} Claims a First Crown`;
-    }
-    else if (seed && seed >= 4) title = `From the #${seed} Seed, ${champ} Storms the Iron Throne`;
-    else if (seed === 1) title = `Top Seed ${champ} Rules the Realm`;
-    else title = `${champ} Takes a ${ordinal(priorTitles + 1)} Crown`;
-
-    const label = (t, s) => `${s ? `#${s} ` : ''}<b>${t}</b>`;
-    const parts = [`${label(champ, seed)} beat ${label(runner, rSeed)}${hasScores ? ` ${cs.toFixed(2)}&ndash;${rs.toFixed(2)}` : ''} in the championship${repeat ? ' for back-to-back titles' : ''}.`];
-    if (earlier.length && !/Crown$/.test(title)) parts.push(priorTitles ? `It's ${champ}'s ${ordinal(priorTitles + 1)} title.` : `It's ${champ}'s first title.`);
-    const tp = details.thirdPlaceGame;
-    const third = tp && (tp.winner === 1 || tp.winner === 2) ? (tp.winner === 2 ? tp.t2 : tp.t1) : null;
-    const coin = standings.length ? standings.slice().sort((a, b) => (b.pts || 0) - (a.pts || 0))[0].team : null;
-    const fool = standings.length ? standings[standings.length - 1].team : null;
-    const extras = [];
-    if (third) extras.push(`<b>${third}</b> took third`);
-    if (coin) extras.push(`<b>${coin}</b> led the league in points`);
-    if (fool) extras.push(`<b>${fool}</b> finished last as the Mad King's Fool`);
-    if (extras.length) parts.push(extras.length > 1 ? `${extras.slice(0, -1).join(', ')}, and ${extras[extras.length - 1]}.` : `${extras[0]}.`);
-    return { title, deck: parts.join(' '), champ };
+// Every game of a season as {week, a, b, sa, sb}, whatever shape it was stored in.
+function getSeasonGamesForHeadline(year, details) {
+    const out = [];
+    const hist = typeof getHistoricalMatchups === 'function' ? getHistoricalMatchups(year) : null;
+    const cs = realmData.currentSeason;
+    const live = cs && String(cs.year) === String(year) ? getLiveCompletedGames(cs) : null;
+    const rows = hist || (details && details.archivedMatchups) || [];
+    const pending = {};
+    rows.forEach(m => {
+        if (m.owner && m.opponentOwner && m.score) {
+            const [sa, sb] = String(m.score).split('-').map(x => parseFloat(x));
+            out.push({ week: +m.week, a: m.owner, b: m.opponentOwner, sa, sb });
+        } else if (m.team1House !== undefined) {
+            out.push({ week: +m.week, a: m.team1House, b: m.team2House, sa: +m.score1 || 0, sb: +m.score2 || 0 });
+        } else if (m.houseName && m.matchup_id) {
+            const k = m.week + '|' + m.matchup_id;
+            if (pending[k]) out.push({ week: +m.week, a: pending[k].houseName, b: m.houseName, sa: +pending[k].points || 0, sb: +m.points || 0 });
+            else pending[k] = m;
+        }
+    });
+    if (!rows.length && live) live.forEach(g => out.push({ week: g.week, a: g.a, b: g.b, sa: g.scoreA, sb: g.scoreB }));
+    return out;
 }
 
-function renderSeasonHeadline(year, details) {
-    const h = buildSeasonHeadline(year, details);
+function getAllSeasonsForHeadlines() {
+    const list = Object.keys(realmData.pastSeasonDetails || {}).map(y => ({ year: y, details: realmData.pastSeasonDetails[y] }));
+    const live = getLiveSeasonHistory();
+    if (live && !list.some(x => String(x.year) === String(live.year))) list.push({ year: String(live.year), details: live });
+    return list.sort((a, b) => parseInt(a.year) - parseInt(b.year));
+}
+
+function championshipResult(details) {
+    const g = details && details.championship;
+    if (!g || !g.t1 || !g.t2 || (g.winner !== 1 && g.winner !== 2)) return null;
+    const w = g.winner === 2;
+    return { champ: w ? g.t2 : g.t1, runner: w ? g.t1 : g.t2,
+             cs: Number(w ? g.score2 : g.score1) || 0, rs: Number(w ? g.score1 : g.score2) || 0 };
+}
+
+let seasonHeadlineCache = null;
+function getSeasonHeadlines() {
+    const seasons = getAllSeasonsForHeadlines();
+    const sig = seasons.map(x => { const r = championshipResult(x.details); return x.year + (r ? r.champ + r.runner : ''); }).join(',');
+    if (seasonHeadlineCache && seasonHeadlineCache.sig === sig) return seasonHeadlineCache.map;
+
+    const word = n => ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'][n] || String(n);
+    const nth = n => ['', 'First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth', 'Ninth', 'Tenth'][n] || `${n}th`;
+    const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
+    const map = {}, used = new Set(), finals = [];
+    const allGames = {};
+
+    seasons.forEach(({ year, details }, idx) => {
+        const res = championshipResult(details);
+        if (!res) return;
+        const { champ: c, runner: r, cs, rs } = res;
+        const standings = details.standings || [];
+        const seedOf = t => { const i = standings.findIndex(s => sameHouse(s.team, t)); return i < 0 ? null : i + 1; };
+        const cSeed = seedOf(c), rSeed = seedOf(r);
+        const margin = cs + rs > 0 ? cs - rs : null;
+        const prev = finals[finals.length - 1] || null;
+        const prevDetails = idx > 0 ? seasons[idx - 1].details : null;
+        const prevRank = t => { const st = prevDetails && prevDetails.standings; if (!st) return null; const i = st.findIndex(s => sameHouse(s.team, t)); return i < 0 ? null : { rank: i + 1, of: st.length }; };
+        const titlesBefore = finals.filter(f => sameHouse(f.champ, c)).length;
+        const lossesBefore = t => finals.filter(f => sameHouse(f.runner, t)).length;
+        const streak = t => { let n = 1; for (let i = finals.length - 1; i >= 0 && (sameHouse(finals[i].champ, t) || sameHouse(finals[i].runner, t)); i--) n++; return n; };
+        const ledPoints = standings.length && sameHouse(standings.slice().sort((a, b) => (b.pts || 0) - (a.pts || 0))[0].team, c);
+
+        // Head-to-head before this final (all seasons), and this regular season
+        allGames[year] = getSeasonGamesForHeadline(year, details);
+        const champWeek = year === '2020' ? 16 : FINAL_WEEK;
+        let h2hW = 0, h2hL = 0, regLoss = null;
+        Object.keys(allGames).forEach(y => allGames[y].forEach(g => {
+            if (y === year && g.week >= champWeek) return;
+            const cA = sameHouse(g.a, c) && sameHouse(g.b, r), cB = sameHouse(g.b, c) && sameHouse(g.a, r);
+            if (!cA && !cB) return;
+            const mine = cA ? g.sa : g.sb, theirs = cA ? g.sb : g.sa;
+            if (mine > theirs) h2hW++; else if (mine < theirs) h2hL++;
+            if (y === year && g.week <= REG_SEASON_WEEKS && mine < theirs) regLoss = theirs - mine;
+        }));
+
+        const cPrev = prevRank(c), rPrev = prevRank(r);
+        const cStreak = streak(c), rStreak = streak(r);
+        const cands = [
+            ['first', !finals.length, `${c} Takes the First Iron Throne in League History`],
+            ['rematch-revenge', prev && sameHouse(prev.champ, r) && sameHouse(prev.runner, c), `${c} Gets Revenge on ${r} in a Title-Game Rematch`],
+            ['rematch-again', prev && sameHouse(prev.champ, c) && sameHouse(prev.runner, r), `${c} Beats ${r} in the Title Game Again`],
+            ['repeat', prev && sameHouse(prev.champ, c), `${c} Goes Back-to-Back`],
+            ['dethrone', prev && sameHouse(prev.champ, r), `${c} Dethrones Defending Champion ${r}`],
+            ['h2h-breakthrough', h2hW === 0 && h2hL >= 3, `${c} Finally Beats ${r}, With the Throne on the Line`],
+            ['streak-win', cStreak >= 3, `In a ${nth(cStreak)} Straight Title Game, ${c} Takes Crown No. ${titlesBefore + 1}`],
+            ['runner-heartbreak', lossesBefore(r) >= 2, `${r} Falls Short Again as ${c} Takes the Throne`],
+            ['last-to-first', cPrev && cPrev.rank === cPrev.of, `From Last Place to the Iron Throne: ${c}`],
+            ['stop-last-to-final', rPrev && rPrev.rank === rPrev.of, `${c} Ends ${r}'s Last-to-Final Run`],
+            ['avenge-close', regLoss !== null && regLoss < 5, `${c} Avenges a ${regLoss !== null ? regLoss.toFixed(2) : ''}-Point Loss to ${r} With the Crown`],
+            ['avenge', regLoss !== null, `${c} Avenges a Regular-Season Loss to ${r}`],
+            ['big-climb', cPrev && cPrev.rank - (cSeed || 99) >= 6, `${c} Climbs From ${cPrev ? nth(cPrev.rank) : ''} Place to the Throne`],
+            ['h2h-owns', h2hW >= 3 && h2hL === 0, `${c} Stays Perfect Against ${r} and Takes the Throne`],
+            ['topple-top', rSeed === 1, `${c} Topples Top Seed ${r}`],
+            ['wire', cSeed === 1 && ledPoints, `${c} Goes Wire to Wire`],
+            ['last-seed', cSeed && cSeed === PLAYOFF_TEAMS, `Last Seed In, ${c} Wins It All`],
+            ['underdog', cSeed && cSeed >= 4, `${cap(word(cSeed))} Seed ${c} Storms the Throne`],
+            ['thriller', margin !== null && margin < 5, `${c} Edges ${r} by ${margin !== null ? margin.toFixed(2) : ''}`],
+            ['rout', margin !== null && margin >= 40, `${c} Routs ${r} for the Crown`],
+            ['top-seed', cSeed === 1, `Top Seed ${c} Finishes the Job`],
+            ['nth-title', titlesBefore >= 1, `${c} Adds Crown No. ${titlesBefore + 1}`],
+            ['maiden', titlesBefore === 0, `${c} Wins the Throne at Last`],
+        ];
+        let pick = cands.find(([k, ok]) => ok && !used.has(k));
+        if (!pick) pick = [null, true, `${c} Beats ${r} for the Iron Throne`];
+        if (pick[0]) used.add(pick[0]);
+        map[year] = { title: pick[2], champ: c };
+        finals.push({ year, champ: c, runner: r });
+    });
+    seasonHeadlineCache = { sig, map };
+    return map;
+}
+
+function renderSeasonHeadline(year) {
+    const h = getSeasonHeadlines()[String(year)];
     if (!h) return '';
     return `<div class="season-headline">
         ${houseAvatar(h.champ, 64)}
-        <div><div class="sh-eyebrow">${year} Season &middot; Final</div><h3 class="sh-title">${h.title}</h3><p class="sh-deck">${h.deck}</p></div>
+        <div><div class="sh-eyebrow">${year} Season &middot; Champion</div><h3 class="sh-title">${h.title}</h3></div>
     </div>`;
 }
