@@ -540,6 +540,27 @@ matrixContainer.innerHTML = `
 `;
     }
 }
+// A rivalry's series between houses a and b: games before the given week (and that week too
+// once it is final), plus the latest earlier meeting.
+function bowlSeries(a, b, allGames, year, week, includeWeek) {
+    const la = String(a).toLowerCase(), lb = String(b).toLowerCase();
+    const out = { a, b, wA: 0, wB: 0, ties: 0, last: null };
+    allGames.forEach(g => {
+        const x = g.a.toLowerCase(), y = g.b.toLowerCase();
+        if (!((x === la && y === lb) || (x === lb && y === la))) return;
+        const same = String(g.year) === String(year) && +g.week === +week;
+        const later = +g.year > +year || (String(g.year) === String(year) && +g.week > +week);
+        if (later || (same && !includeWeek)) return;
+        const pa = x === la ? g.scoreA : g.scoreB, pb = x === la ? g.scoreB : g.scoreA;
+        if (pa > pb) out.wA++; else if (pb > pa) out.wB++; else out.ties++;
+        if (same) return;
+        const prev = out.last;
+        if (!prev || +g.year > +prev.year || (+g.year === +prev.year && +g.week > +prev.week))
+            out.last = { year: g.year, week: g.week, playoff: g.playoff, win: pa >= pb ? a : b, ws: Math.max(pa, pb), ls: Math.min(pa, pb) };
+    });
+    return out;
+}
+
 // Moves the finished current season into history and starts the next one on its renewed Sleeper league.
 // Runs automatically (see keepSeasonCurrent); nothing is saved, so every visit works it out again
 // until the season is added to data/realm.js.
@@ -3668,14 +3689,20 @@ function buildWeeklyRecap(year, week, games) {
     const bowls = res.map(g => {
         const bowl = getBowlTitle(g.a, g.b);
         if (!bowl) return null;
-        let w = 0, l = 0, t = 0;
-        all.filter(x => (+x.year < +year || (+x.year === +year && +x.week <= week)) && ((x.a === g.win && x.b === g.lose) || (x.a === g.lose && x.b === g.win)))
-            .forEach(x => { const s1 = x.a === g.win ? x.scoreA : x.scoreB, s2 = x.a === g.win ? x.scoreB : x.scoreA; if (s1 > s2) w++; else if (s2 > s1) l++; else t++; });
-        const tie = t ? `–${t}` : '';
-        const series = w > l ? `${g.win} leads the series ${w}–${l}${tie}` : w < l ? `${g.lose} still leads the series ${l}–${w}${tie}` : `the series is level at ${w}–${l}${tie}`;
-        return g.margin === 0 ? `${H(bowl)} ended in a tie; ${series}.` : `${H(g.win)} won ${H(bowl)} over ${g.lose}; ${series}.`;
+        const pre = bowlSeries(g.win, g.lose, all, year, week, false), post = bowlSeries(g.win, g.lose, all, year, week, true);
+        const leader = sr => sr.wA > sr.wB ? sr.a : sr.wB > sr.wA ? sr.b : null;
+        const rec = sr => `${Math.max(sr.wA, sr.wB)}&ndash;${Math.min(sr.wA, sr.wB)}${sr.ties ? `&ndash;${sr.ties}` : ''}`;
+        const was = leader(pre), now = leader(post);
+        let tail;
+        if (!pre.wA && !pre.wB && !pre.ties) tail = 'in the first meeting of the rivalry';
+        else if (!now) tail = `evening the series at ${rec(post)}`;
+        else if (was !== now) tail = `taking the series lead, ${rec(post)}`;
+        else if (now === g.win) tail = `stretching the series lead to ${rec(post)}`;
+        else tail = `cutting ${now}'s series lead to ${rec(post)}`;
+        if (g.margin === 0) return `${H(bowl + ':')} ${g.a} and ${g.b} tied at ${f(g.ws)}; the series stands at ${rec(post)}.`;
+        return `${H(bowl + ':')} ${g.win} beat ${g.lose} ${f(g.ws)}&ndash;${f(g.ls)}${g.week > REG_SEASON_WEEKS ? ' in the playoffs' : ''}, ${tail}.`;
     }).filter(Boolean);
-    if (bowls.length) sections.push(['🏆 Rivalry games', bowls.join(' ')]);
+    if (bowls.length) sections.push(['⚔️ The Bowl Games', bowls.join('<br>')]);
 
     if (isReg && week > 1) {
         const moves = [];
@@ -4054,11 +4081,13 @@ function renderLiveHeader() {
     const score = (t, o) => started || final ? t.p.toFixed(2) : rec(t.n);
     const won = (t, o) => (started || final) && t.p > o.p ? ' w' : '';
     const weekLabel = wk > REG_SEASON_WEEKS ? 'PLAYOFFS' : 'SCOREBOARD';
+    const bowlOf = (a, b) => getBowlTitle(a.n, b.n);
+    const jsq = t => String(t).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 
     if (sb) {
         sb.innerHTML = `<div class="sb-label"><small>${weekLabel}</small><b>WEEK ${wk}</b></div><div class="sb-games">` + games.map(([a, b]) => `
-            <button class="sb-game" onclick="switchPage('current-season')">
-                <span class="st ${status === 'LIVE' ? 'live' : ''}">${status === 'LIVE' ? '&#9679; LIVE' : status}</span>
+            <button class="sb-game${bowlOf(a, b) ? ' sb-bowl' : ''}" onclick="${bowlOf(a, b) ? `openMatchup('${jsq(a.n)}', '${jsq(b.n)}')` : `switchPage('current-season')`}">
+                <span class="st ${status === 'LIVE' ? 'live' : ''}">${bowlOf(a, b) ? `${status === 'LIVE' ? '&#9679; ' : '&#9876;&#65039; '}${bowlOf(a, b).replace(/^The /i, '').toUpperCase()}` : status === 'LIVE' ? '&#9679; LIVE' : status}</span>
                 ${houseAvatar(a.n, 16)}<span class="nm${won(a, b)}">${a.n}</span><span class="pt${won(a, b)}">${score(a, b)}</span>
                 ${houseAvatar(b.n, 16)}<span class="nm${won(b, a)}">${b.n}</span><span class="pt${won(b, a)}">${score(b, a)}</span>
             </button>`).join('') + '</div>';
@@ -4070,15 +4099,20 @@ function renderLiveHeader() {
         const [A, B] = game;
         const total = A.p + B.p;
         const share = total > 0 ? Math.round(100 * A.p / total) : 50;
-        const st = rows.slice();
-        sortStandingsArray(st);
-        const playoffSpots = 6, byes = 2;
         const team = t => `<div class="mu-team">${houseAvatar(t.n)}<span class="nm">${t.n}</span><span class="rec">${seed(t.n) < 99 ? `#${seed(t.n)} seed &middot; ` : ''}${rec(t.n)}</span></div>`;
 
+        const allGames = collectAllGames();
+        const series = (a, b) => bowlSeries(a, b, allGames, cs.year, wk, final);
+        const lead = sr => sr.wA === sr.wB ? `Series tied ${sr.wA}&ndash;${sr.wB}` : `${sr.wA > sr.wB ? sr.a : sr.b} leads ${Math.max(sr.wA, sr.wB)}&ndash;${Math.min(sr.wA, sr.wB)}`;
+        const lastMeet = sr => { const l = sr.last; if (!l) return 'First meeting'; return `Last time: ${l.win} ${l.ws.toFixed(2)}&ndash;${l.ls.toFixed(2)} (${l.year}, ${l.playoff ? 'playoffs' : 'Wk ' + l.week})`; };
+        const gotwBowl = bowlOf(A, B);
+        const rivals = games.filter(g => g !== game && bowlOf(g[0], g[1]));
+        const sc = (t, o) => `<i class="${won(t, o).trim()}">${started || final ? t.p.toFixed(2) : '&ndash;'}</i>`;
+
         dash.innerHTML = `
-            <div>
-                <div class="card gotw">
-                    <div class="card-h"><h3>Game of the Week</h3><span class="gotw-badge">WEEK ${wk} &middot; ${status}</span></div>
+                <div class="card gotw${games.length - 1 <= 2 ? ' gotw-side' : ''}">
+                    <div class="card-h"><h3>Game of the Week</h3><div class="gotw-h-r"><a class="ov-standings-link" href="#/current-season" onclick="switchPage('current-season'); return false;">Full standings &rarr;</a><span class="gotw-badge">WEEK ${wk} &middot; ${status}</span></div></div>
+                    ${gotwBowl ? `<button class="gotw-bowl" onclick="openMatchup('${jsq(A.n)}', '${jsq(B.n)}')">&#9876;&#65039; ${gotwBowl} <span>${lead(series(A.n, B.n))}</span></button>` : ''}
                     <div class="mu">
                         ${team(A)}
                         <div class="mu-score"><span class="${won(A, B).trim()}">${started || final ? A.p.toFixed(2) : '&ndash;'}</span><span class="vs">VS</span><span class="${won(B, A).trim()}">${started || final ? B.p.toFixed(2) : '&ndash;'}</span></div>
@@ -4086,17 +4120,23 @@ function renderLiveHeader() {
                     </div>
                     ${total > 0 ? `<div class="wp"><span style="width:${share}%"></span><span style="width:${100 - share}%"></span></div>
                     <div class="wp-l"><span>${A.n} ${share}%</span><span>Share of points</span><span>${100 - share}% ${B.n}</span></div>` : ''}
-                    <div class="mus">${games.filter(g => g !== game).map(([a, b]) => `
+                    ${games.length > 1 ? `<div class="mus">${games.filter(g => g !== game).map(([a, b]) => `
                         <button class="mini" onclick="switchPage('current-season')">${houseAvatar(a.n, 26)}<span class="nm${won(a, b)}">${a.n}</span><span class="pt${won(a, b)}">${score(a, b)}</span>${houseAvatar(b.n, 26)}<span class="nm${won(b, a)}">${b.n}</span><span class="pt${won(b, a)}">${score(b, a)}</span></button>`).join('')}
-                    </div>
+                    </div>` : ''}
                 </div>
-            </div>
-            <div>
-                <div class="card">
-                    <div class="card-h"><h3>Standings</h3><a href="#/current-season" onclick="switchPage('current-season'); return false;">Full table &rarr;</a></div>
-                    ${st.map((s, i) => `<div class="stand-row${i === playoffSpots - 1 ? ' cut' : ''}${i >= playoffSpots ? ' out' : ''}"><span class="rk">${i + 1}</span>${houseAvatar(s.team, 26)}<span class="nm">${s.team}${i < byes ? '<span class="bye">BYE</span>' : ''}</span><span class="rec">${s.w || 0}-${s.l || 0}${s.t ? '-' + s.t : ''}</span><span class="pf">${Math.round(s.pts || 0).toLocaleString()} PF</span></div>`).join('')}
-                </div>
-            </div>`;
+                ${rivals.length ? `<div class="card riv-week">
+                    <div class="card-h"><h3>Rivalry Week</h3><span class="gotw-badge">${rivals.length} BOWL GAME${rivals.length > 1 ? 'S' : ''}</span></div>
+                    ${rivals.map(([a, b]) => { const sr = series(a.n, b.n); return `
+                    <button class="rw-row" onclick="openMatchup('${jsq(a.n)}', '${jsq(b.n)}')">
+                        <span class="rw-name">&#9876;&#65039; ${bowlOf(a, b)}</span>
+                        <span class="rw-game">
+                            <span class="rw-t">${houseAvatar(a.n, 30)}<b class="${won(a, b).trim()}">${a.n}</b></span>
+                            <span class="rw-s">${sc(a, b)}<small>${status}</small>${sc(b, a)}</span>
+                            <span class="rw-t r"><b class="${won(b, a).trim()}">${b.n}</b>${houseAvatar(b.n, 30)}</span>
+                        </span>
+                        <span class="rw-meta"><span>${lead(sr)}</span><span>${lastMeet(sr)}</span></span>
+                    </button>`; }).join('')}
+                </div>` : ''}`;
         dash.hidden = false;
     }
     scheduleScoreboardRefresh(status === 'LIVE' || status === 'UPCOMING');
