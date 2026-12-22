@@ -120,3 +120,9 @@ button.mini:hover{border-color:rgba(240,196,92,.35)}
 /* Houses Directory and Prestige Rankings: houses open their profile */
 #teams-body .house-link,#rankings-body .house-link,#teams-body .name-with-banner,#rankings-body .name-with-banner{cursor:pointer}
 #teams-body .house-link:hover strong,#rankings-body .house-link:hover strong,#teams-body .name-with-banner:hover{color:#f0c45c}
+
+/* Round logos: thicker ring in the house's second colour, then a thin white ring outside it */
+.av,:is(#landing,#current-season,#record-book-page,[id^="past-season-"]) .house-av{border-width:3px!important;box-shadow:0 0 0 1.5px #fff}
+.sb-game .av{border-width:2.5px!important;box-shadow:0 0 0 1px #fff}
+.leader .av{border-width:3.5px!important}
+.mu-team .av{border-width:5px!important;box-shadow:0 0 0 2px #fff}
