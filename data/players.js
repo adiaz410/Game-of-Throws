@@ -2969,7 +2969,7 @@ const SLEEPER_PLAYERS = {
 "8217":["Leddie Brown","RB",""],
 "8218":["Max Borghi","RB",""],
 "8219":["Jelani Woods","TE","NYJ"],
-"8220":["Sincere McCormick","RB",""],
+"8220":["Sincere McCormick","RB","SEA"],
 "8221":["Keaontay Ingram","RB",""],
 "8222":["Josh Johnson","WR",""],
 "8223":["Velus Jones Jr.","WR","SEA"],
