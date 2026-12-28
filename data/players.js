@@ -2515,7 +2515,7 @@ const SLEEPER_PLAYERS = {
 "7042":["Tyler Bass","K","BUF"],
 "7045":["Joshua Kelley","RB",""],
 "7048":["Benny LeMay","RB","CLE"],
-"7049":["Jauan Jennings","WR",""],
+"7049":["Jauan Jennings","WR","WAS"],
 "7050":["Josiah Deguara","TE","SF"],
 "7056":["Darrell Stewart","WR",""],
 "7062":["Rodrigo Blankenship","K",""],
