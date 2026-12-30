@@ -4033,6 +4033,7 @@ function getScoreboardGames(weeks, rosterHouse, wk) {
 // Game of the Week: the game whose two houses have the best (lowest) average seed going into the week.
 // Tiebreak: the higher average of the two houses' scores the week before.
 // Week 1 has no standings yet, so last season's final standings set the seeds.
+// Championship week is the exception: the title game is always the Game of the Week.
 function pickGameOfTheWeek(games, weeks, rosterHouse, wk, cs) {
     let order = getLiveRegularSeasonRows(cs).slice();
     sortStandingsArray(order);
@@ -4047,6 +4048,13 @@ function pickGameOfTheWeek(games, weeks, rosterHouse, wk, cs) {
     (weeks[wk - 2] || []).forEach(m => { if (m) prev[rosterHouse[m.roster_id]] = Number(m.points) || 0; });
     const avgSeed = g => (seed(g[0].n) + seed(g[1].n)) / 2;
     const avgPrev = g => ((prev[g[0].n] || 0) + (prev[g[1].n] || 0)) / 2;
+    // Championship week: the title game, whatever the seeds
+    const title = cs && cs.championship;
+    if (wk === playoffStartWeek(cs && cs.year) + 2 && title && title.t1 && title.t2) {
+        const key = [title.t1, title.t2].map(t => String(t).trim().toLowerCase()).sort().join('|');
+        const final = games.find(g => [g[0].n, g[1].n].map(t => String(t).trim().toLowerCase()).sort().join('|') === key);
+        if (final) return { game: final, seed };
+    }
     const game = games.slice().sort((x, y) => avgSeed(x) - avgSeed(y) || avgPrev(y) - avgPrev(x))[0];
     return { game, seed };
 }
@@ -4079,11 +4087,24 @@ function renderLiveHeader() {
     const weekLabel = wk > REG_SEASON_WEEKS ? 'PLAYOFFS' : 'SCOREBOARD';
     const bowlOf = (a, b) => getBowlTitle(a.n, b.n);
     const jsq = t => String(t).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    // Championship week: tag the title game and the third-place game
+    const pairKey = (x, y) => [x, y].map(t => String(t).trim().toLowerCase()).sort().join('|');
+    const isTitleWeek = wk === playoffStartWeek(cs.year) + 2;
+    const matchOf = (g, a, b) => isTitleWeek && g && g.t1 && g.t2 && pairKey(g.t1, g.t2) === pairKey(a.n, b.n);
+    const isFinal = (a, b) => matchOf(cs.championship, a, b);
+    const isThird = (a, b) => matchOf(cs.thirdPlaceGame, a, b);
+    const tickTag = (a, b) => {
+        const dot = status === 'LIVE' ? '&#9679; ' : '';
+        if (isFinal(a, b)) return `${dot || '&#128081; '}CHAMPIONSHIP`;
+        if (isThird(a, b)) return `${dot}3RD PLACE`;
+        if (bowlOf(a, b)) return `${dot || '&#9876;&#65039; '}${bowlOf(a, b).replace(/^The /i, '').toUpperCase()}`;
+        return status === 'LIVE' ? '&#9679; LIVE' : status;
+    };
 
     if (sb) {
         sb.innerHTML = `<div class="sb-label"><small>${weekLabel}</small><b>WEEK ${wk}</b></div><div class="sb-games">` + games.map(([a, b]) => `
-            <button class="sb-game${bowlOf(a, b) ? ' sb-bowl' : ''}" onclick="${bowlOf(a, b) ? `openMatchup('${jsq(a.n)}', '${jsq(b.n)}')` : `switchPage('current-season')`}">
-                <span class="st ${status === 'LIVE' ? 'live' : ''}">${bowlOf(a, b) ? `${status === 'LIVE' ? '&#9679; ' : '&#9876;&#65039; '}${bowlOf(a, b).replace(/^The /i, '').toUpperCase()}` : status === 'LIVE' ? '&#9679; LIVE' : status}</span>
+            <button class="sb-game${isFinal(a, b) ? ' sb-champ' : bowlOf(a, b) ? ' sb-bowl' : ''}" onclick="${bowlOf(a, b) ? `openMatchup('${jsq(a.n)}', '${jsq(b.n)}')` : `switchPage('current-season')`}">
+                <span class="st ${status === 'LIVE' ? 'live' : ''}">${tickTag(a, b)}</span>
                 ${houseAvatar(a.n, 16)}<span class="nm${won(a, b)}">${a.n}</span><span class="pt${won(a, b)}">${score(a, b)}</span>
                 ${houseAvatar(b.n, 16)}<span class="nm${won(b, a)}">${b.n}</span><span class="pt${won(b, a)}">${score(b, a)}</span>
             </button>`).join('') + '</div>';
@@ -4095,7 +4116,9 @@ function renderLiveHeader() {
         const [A, B] = game;
         const total = A.p + B.p;
         const share = total > 0 ? Math.round(100 * A.p / total) : 50;
-        const team = t => `<div class="mu-team">${houseAvatar(t.n)}<span class="nm">${t.n}</span><span class="rec">${seed(t.n) < 99 ? `#${seed(t.n)} seed &middot; ` : ''}${rec(t.n)}</span></div>`;
+        const champ = isFinal(A, B);
+        const pill = (t, o) => !champ ? '' : final && t.p > o.p ? '<span class="champ-pill won">&#128081; Champion</span>' : '<span class="champ-pill">Finalist</span>';
+        const team = (t, o) => `<div class="mu-team">${houseAvatar(t.n)}<span class="nm">${t.n}</span><span class="rec">${seed(t.n) < 99 ? `#${seed(t.n)} seed &middot; ` : ''}${rec(t.n)}</span>${pill(t, o)}</div>`;
 
         const allGames = collectAllGames();
         const series = (a, b) => bowlSeries(a, b, allGames, cs.year, wk, final);
@@ -4107,13 +4130,14 @@ function renderLiveHeader() {
         const sc = (t, o) => `<i class="${won(t, o).trim()}">${started || final ? t.p.toFixed(2) : '&ndash;'}</i>`;
 
         dash.innerHTML = `
-                <div class="card gotw${games.length - 1 <= 2 ? ' gotw-side' : ''}">
+                <div class="card gotw${games.length - 1 <= 2 ? ' gotw-side' : ''}${champ ? ' gotw-champ' : ''}">
                     <div class="card-h"><h3>Game of the Week</h3><div class="gotw-h-r"><a class="ov-standings-link" href="#/current-season" onclick="switchPage('current-season'); return false;">Full standings &rarr;</a><span class="gotw-badge">WEEK ${wk} &middot; ${status}</span></div></div>
+                    ${champ ? '<div class="champ-ban">&#128081; Championship &#128081;</div>' : ''}
                     ${gotwBowl ? `<button class="gotw-bowl" onclick="openMatchup('${jsq(A.n)}', '${jsq(B.n)}')">&#9876;&#65039; ${gotwBowl} <span>${lead(series(A.n, B.n))}</span></button>` : ''}
                     <div class="mu">
-                        ${team(A)}
-                        <div class="mu-score"><span class="${won(A, B).trim()}">${started || final ? A.p.toFixed(2) : '&ndash;'}</span><span class="vs">VS</span><span class="${won(B, A).trim()}">${started || final ? B.p.toFixed(2) : '&ndash;'}</span></div>
-                        ${team(B)}
+                        ${team(A, B)}
+                        <div class="mu-score"><span class="${won(A, B).trim()}">${started || final ? A.p.toFixed(2) : '&ndash;'}</span>${champ ? '<span class="vs champ-vs"><b>&#127942;</b><small>FINAL</small></span>' : '<span class="vs">VS</span>'}<span class="${won(B, A).trim()}">${started || final ? B.p.toFixed(2) : '&ndash;'}</span></div>
+                        ${team(B, A)}
                     </div>
                     ${total > 0 ? `<div class="wp"><span style="width:${share}%"></span><span style="width:${100 - share}%"></span></div>
                     <div class="wp-l"><span>${A.n} ${share}%</span><span>Share of points</span><span>${100 - share}% ${B.n}</span></div>` : ''}
