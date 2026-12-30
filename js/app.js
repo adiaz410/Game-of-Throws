@@ -4033,6 +4033,7 @@ function getScoreboardGames(weeks, rosterHouse, wk) {
 // Game of the Week: the game whose two houses have the best (lowest) average seed going into the week.
 // Tiebreak: the higher average of the two houses' scores the week before.
 // Week 1 has no standings yet, so last season's final standings set the seeds.
+// Championship week is the exception: the title game is always the Game of the Week.
 function pickGameOfTheWeek(games, weeks, rosterHouse, wk, cs) {
     let order = getLiveRegularSeasonRows(cs).slice();
     sortStandingsArray(order);
@@ -4047,6 +4048,13 @@ function pickGameOfTheWeek(games, weeks, rosterHouse, wk, cs) {
     (weeks[wk - 2] || []).forEach(m => { if (m) prev[rosterHouse[m.roster_id]] = Number(m.points) || 0; });
     const avgSeed = g => (seed(g[0].n) + seed(g[1].n)) / 2;
     const avgPrev = g => ((prev[g[0].n] || 0) + (prev[g[1].n] || 0)) / 2;
+    // Championship week: the title game, whatever the seeds
+    const title = cs && cs.championship;
+    if (wk === playoffStartWeek(cs && cs.year) + 2 && title && title.t1 && title.t2) {
+        const key = [title.t1, title.t2].map(t => String(t).trim().toLowerCase()).sort().join('|');
+        const final = games.find(g => [g[0].n, g[1].n].map(t => String(t).trim().toLowerCase()).sort().join('|') === key);
+        if (final) return { game: final, seed };
+    }
     const game = games.slice().sort((x, y) => avgSeed(x) - avgSeed(y) || avgPrev(y) - avgPrev(x))[0];
     return { game, seed };
 }
