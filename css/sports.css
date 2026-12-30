@@ -287,3 +287,16 @@ button.mini:hover{border-color:rgba(240,196,92,.35)}
 .tt-p{display:flex;justify-content:space-between;gap:.75rem;padding:.4rem 0;border-top:1px solid rgba(255,255,255,.06);font-size:.9rem}
 .tt-p>span:last-child{font-weight:700;color:#e8e9ed;white-space:nowrap}.tt-p>span:last-child small{color:#8b8f9c;font-weight:500}
 .tt-verdict{margin:.9rem 0 0;color:#d6d8de}.tt-verdict b{color:#f0c45c}
+
+/* Championship week: the title game in Game of the Week and the ticker */
+.sb-game.sb-champ{background:linear-gradient(180deg,rgba(240,196,92,.22),rgba(240,196,92,.05));box-shadow:inset 0 0 0 1px rgba(240,196,92,.8)}
+.sb-game.sb-champ .st{color:#f0c45c}
+.gotw.gotw-champ{background:radial-gradient(900px 320px at 50% -10%,rgba(240,196,92,.28),transparent 70%),#15130e;border:1px solid rgba(240,196,92,.7);box-shadow:0 0 0 1px rgba(240,196,92,.2),0 12px 50px -12px rgba(240,196,92,.3)}
+.champ-ban{justify-self:center;width:max-content;margin:0 auto .5rem;padding:.3rem 1.1rem;border-radius:999px;background:linear-gradient(135deg,#f3d27e,#c9953f);color:#111;font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:1rem;letter-spacing:.14em;text-transform:uppercase;line-height:1.2}
+.gotw-side.gotw-champ .mus{grid-row:2/span 5}
+.gotw-champ .mus::before{content:'Third-place game';grid-column:1/-1;font-size:.68rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#8b8f9c;margin-bottom:.2rem}
+.champ-vs{display:flex;flex-direction:column;align-items:center;gap:.1rem}
+.champ-vs b{font-size:2.4rem;line-height:1;filter:drop-shadow(0 0 14px rgba(240,196,92,.55))}
+.champ-vs small{font-size:.62rem;letter-spacing:.16em;color:#f0c45c}
+.champ-pill{margin-top:.35rem;font-size:.62rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#f0c45c;border:1px solid rgba(240,196,92,.5);border-radius:999px;padding:.15rem .55rem}
+.champ-pill.won{background:linear-gradient(135deg,#f3d27e,#c9953f);color:#111;border-color:transparent}
